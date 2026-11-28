@@ -36,7 +36,7 @@ const PRIVATE_SOL_RESERVE = 0.005;
 /** The 0.2% privacy fee (MagicBlock 10 bps + Loofta 10 bps) is charged on top of the amount. */
 const PRIVATE_FEE_FACTOR = 1.002;
 /** A plain SOL transfer only costs the network fee. */
-const PUBLIC_SOL_FEE = 0.00002;
+const PUBLIC_SOL_FEE = 0.000005; // exactly the network fee, so Max empties the wallet instead of leaving unspendable dust
 /** Private USDC is gasless: MagicBlock's SOL charge (0.002 SOL, never under $0.20) is taken from the USDC, with a 5% cushion. */
 const usdcRelayFee = (solPrice: number | null) => Math.max((solPrice ?? 0) * 0.002, 0.2) * 1.05;
 
@@ -171,7 +171,17 @@ export function WalletSendModal({
     const units = BigInt(Math.round(amountNum * 10 ** token.decimals));
     const tx = new Transaction();
     if (token.mint === null) {
-      tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Number(units) }));
+      // Solana rejects any transfer that leaves either wallet holding more than nothing but less than the minimum for an
+      // account. The raw error says none of that, so check first.
+      const [balance, toBalance, minimum] = await Promise.all([connection.getBalance(from), connection.getBalance(to), connection.getMinimumBalanceForRentExemption(0)]);
+      const fee = 5000;
+      let lamports = Number(units);
+      const left = balance - lamports - fee;
+      if (Math.abs(left) <= 20_000) lamports = balance - fee; // "send everything", give or take rounding
+      else if (left < 0) throw new Error("Not enough SOL for this amount and the network fee.");
+      else if (left < minimum) throw new Error(`Send everything (tap Max), or leave at least ${(minimum / 1e9).toFixed(5)} SOL in your wallet.`);
+      if (toBalance + lamports < minimum) throw new Error(`That wallet is new, so it needs to receive at least ${(minimum / 1e9).toFixed(5)} SOL.`);
+      tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports }));
     } else {
       const mint = new PublicKey(token.mint);
       const fromAta = getAssociatedTokenAddressSync(mint, from);

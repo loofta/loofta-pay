@@ -481,6 +481,7 @@ export function StakeToWin() {
     }
     let converted = 0;
     let kept = 0;
+    const keptNames: string[] = [];
     if (everything) {
       for (const b of otherPositions as any[]) {
         try {
@@ -489,12 +490,12 @@ export function StakeToWin() {
           withdrawn++;
           // Too small to be worth a swap: it stays in the wallet as its own token, but it is out of the pool and recovered.
           if (microOf(b) < BigInt(10_000)) continue;
-          try { await swapToUsdc(b); converted++; } catch (e) { console.warn("[stake] swap to USDC skipped:", e); kept++; }
+          try { await swapToUsdc(b); converted++; } catch (e) { console.warn("[stake] swap to USDC skipped:", e); kept++; keptNames.push(String(b.token?.symbol ?? "a prize token")); }
         } catch (e) { console.warn("[stake] other-vault withdraw skipped:", e); kept++; }
       }
     }
     setNote(kept > 0
-      ? "Withdrawn to your wallet. Some prizes could not be converted to USDC, they are in your wallet as their own token."
+      ? `Withdrawn to your wallet. ${keptNames.length ? keptNames.join(" and ") : "Some prizes"} could not be swapped to USDC (very small amounts often cannot), so it is in your wallet as it is. Nothing is lost.`
       : converted > 0 ? "Withdrawn to your wallet, prizes converted to USDC." : withdrawn > 0 ? "Withdrawn to your wallet." : null);
     setAmount("25");
     await refresh();
@@ -663,6 +664,8 @@ export function StakeToWin() {
   const switchTab = (t: "stake" | "withdraw") => {
     setTab(t);
     setError(null); setNote(null);
+    // The previous pool is for taking money out only. Adding always goes to the current pool.
+    if (t === "stake" && legacy && bs.vault) setLegacy(false);
     setAmount(t === "stake" ? "25" : hasStake ? String(Math.floor(stakedNum * 10000) / 10000) : "0");
   };
 
@@ -843,7 +846,7 @@ export function StakeToWin() {
                   </div>
                 )}
 
-                {authenticated && wonTotal && !(!isStake && (hasStake || claimableBase > BigInt(0))) ? (
+                {authenticated && wonTotal && !isStake && !(hasStake || claimableBase > BigInt(0)) ? (
                   <div style={{ padding: "12px 16px", borderRadius: 18, background: "#0B0B0E", border: "1px solid rgba(255,255,255,0.08)" }}>
                     <EarnRow label="Won so far" value={wonTotal} strong />
                   </div>
