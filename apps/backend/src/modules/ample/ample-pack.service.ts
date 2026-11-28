@@ -48,6 +48,26 @@ export class AmplePackService {
     return { id, totalUsd: total };
   }
 
+  private closedCache = { at: 0, closed: false };
+
+  /**
+   * Ample has no "is the campaign open" call, only the state carried on an issued pack. Read it from the newest pack among our most
+   * recently linked users (cached 5 minutes), so nobody is asked to pay $10 for a pack that cannot be opened. Unknown counts as open.
+   */
+  private async campaignClosed(): Promise<boolean> {
+    if (Date.now() - this.closedCache.at < 5 * 60_000) return this.closedCache.closed;
+    this.closedCache.at = Date.now(); // one probe at a time, others use the last answer
+    try {
+      const { data } = await this.supabase.getClient().from('ample_companions').select('user_id').order('created_at', { ascending: false }).limit(8);
+      const lists = await Promise.all((data ?? []).map((r: any) => this.ownPacks(String(r.user_id)).catch(() => [] as any[])));
+      const newest = lists.flat().sort((a, b) => String(b.issuedAt ?? b.createdAt ?? '').localeCompare(String(a.issuedAt ?? a.createdAt ?? '')))[0];
+      if (newest) this.closedCache.closed = String(newest.lineup?.state ?? '') === 'CLOSED';
+    } catch (e: any) {
+      this.logger.warn(`campaign state probe failed: ${e?.message ?? e}`);
+    }
+    return this.closedCache.closed;
+  }
+
   /**
    * Ample's live pack is nested: `lineup.rewards` (what a pack can hold) and, once opened, `receipt` (what was rolled, the deposit
    * still needed, the deadline). The page reads a flat shape, so flatten it here. Unknown receipt states are logged so new ones show up.
@@ -71,6 +91,8 @@ export class AmplePackService {
     return {
       ...raw,
       status,
+      // An unopened pack cannot be opened while its campaign is closed. It is kept for if Ample opens it again.
+      paused: status === 'UNOPENED' && String(raw.lineup?.state ?? '') === 'CLOSED',
       reward: rw,
       receiptState: state || null,
       // A BONUS reward is worth `amountUsd` in bonus tickets (the lineup is 10, 25, 50, 150).
@@ -98,7 +120,10 @@ export class AmplePackService {
   async myPack(userId: string): Promise<{ eligible: boolean; pack: any | null; reason?: string; progressUsd?: number; requiredUsd?: number }> {
     if (!this.ample.isEnabled()) return { eligible: false, pack: null };
     const { id: crossed, totalUsd } = await this.paymentState(userId);
-    if (!crossed) return { eligible: false, pack: null, progressUsd: Math.min(totalUsd, MIN_PAYMENT_USD), requiredUsd: MIN_PAYMENT_USD };
+    if (!crossed) {
+      const reason = (await this.campaignClosed()) ? 'AMPLE_PACK_CAMPAIGN_CLOSED' : undefined;
+      return { eligible: false, pack: null, reason, progressUsd: Math.min(totalUsd, MIN_PAYMENT_USD), requiredUsd: MIN_PAYMENT_USD };
+    }
     try {
       let own: any[];
       try {

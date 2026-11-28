@@ -125,6 +125,7 @@ function RipPackInner() {
       void qc.invalidateQueries({ queryKey: ["ample-pack"] });
     } catch (e: any) {
       setErr(e?.message ?? "Could not open the pack, try again");
+      void qc.invalidateQueries({ queryKey: ["ample-pack"] }); // it may have just been paused
     } finally {
       setPhase("idle");
     }
@@ -163,7 +164,7 @@ function RipPackInner() {
     const done = pack.data?.progressUsd ?? 0, need = pack.data?.requiredUsd ?? 10;
     return (
       <Screen anim="idle">
-        <h1 className="text-3xl font-extrabold" style={shadow}>{pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" ? "Your $10 is in, your pack is coming" : pack.data?.reason ? "No pack available right now" : "Pay $10 to unlock your free pack"}</h1>
+        <h1 className="text-3xl font-extrabold" style={shadow}>{pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" ? "Your $10 is in, your pack is coming" : pack.data?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED" ? "The pack campaign is paused" : pack.data?.reason ? "No pack available right now" : "Pay $10 to unlock your free pack"}</h1>
         {pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" && <p className="text-lg font-semibold" style={shadow}>We are getting your pack ready. Come back here soon and you can rip it.</p>}
         {(!pack.data?.reason || pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN") && (
           <div className="w-full">
@@ -185,7 +186,14 @@ function RipPackInner() {
   const showStage = !opened || anim === "open";
   return (
     <Screen anim={showStage ? anim : "idle"} card={cardFor(result)} rarity={rarityOf(p)} onRevealed={() => setRevealed(true)} stageKey={stageKey} note={demoNote}>
-      {!opened && anim !== "open" && (
+      {!opened && anim !== "open" && p.paused && (
+        <>
+          <h1 className="text-3xl font-extrabold" style={shadow}>The pack campaign is paused</h1>
+          <p className="text-lg font-semibold" style={shadow}>Your pack is saved. You can rip it when the campaign opens again.</p>
+          {info}
+        </>
+      )}
+      {!opened && anim !== "open" && !p.paused && (
         <>
           <h1 className="text-3xl font-extrabold" style={shadow}>Your free pack is ready</h1>
           <button onClick={rip} disabled={phase !== "idle"} className={cta}>{phase === "ripping" ? "Ripping..." : "Rip the pack"}</button>
