@@ -537,7 +537,7 @@ export function StakeToWin() {
     if (failed > 0) {
       const n = `${failed} prize${failed === 1 ? "" : "s"}`;
       throw new Error(needsSol
-        ? `${n} could not be claimed yet: your wallet needs a little SOL to open the account the prize is paid into. Add about 0.01 SOL to your Loofta wallet, then tap Claim all again.`
+        ? `${n} could not be claimed yet. Loofta could not open the account the prize is paid into, please try again later.`
         : `${n} could not be claimed. ${firstError.slice(0, 160)}`);
     }
   });

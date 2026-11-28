@@ -4,8 +4,9 @@ import { SupabaseService } from '@/database/supabase.service';
 import { fetchSolPriceUsd } from '@/common/magicblock-private-transfer';
 import { getMainnetSolanaRpcUrl } from '@/common/solana-cluster-env';
 import { SolanaSponsorService } from '@/modules/claims/solana-sponsor.service';
-import { Connection, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
-import { createTransferCheckedInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { Connection, PublicKey, SystemProgram, Transaction, TransactionMessage, VersionedTransaction, sendAndConfirmTransaction } from '@solana/web3.js';
+import { createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { assertPerUserAtaCreationCapNotExceeded, guardAtaSponsorship } from '@/common/ata-sponsorship-guard';
 
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
@@ -731,9 +732,74 @@ export class AmpleService {
     }
   }
 
+  /**
+   * A claim pays into the person's token account for the vault's receipt token (and the vault's asset). Ample builds the claim with
+   * the person paying that rent, so without SOL it fails. Loofta's fee payer opens the missing accounts first.
+   *
+   * Sponsor safety: the intent is a payout Ample itself lists as claimable for this signed-in user; the wallet (their linked one) and
+   * the mints (derived from that payout's vault) never come from the request. Each (wallet, mint) goes through the shared repeat guard
+   * and the per-user daily cap, and nothing is sent when the fee payer is under its floor. Only our own account creations are signed, plus a one-time
+   * minimum balance for a wallet that holds no SOL at all.
+   */
+  private async openClaimAccounts(userId: string, payoutId: string): Promise<void> {
+    const t: Tier = { kind: 'session', userId };
+    const list: any = await this.call('GET', '/me/payouts/claimable', t, { query: { network: NETWORK, limit: '50' } });
+    const payout = (Array.isArray(list) ? list : list?.data ?? []).find((x: any) => String(x.payoutId) === payoutId);
+    if (!payout?.vaultId) return;
+    const kp = this.solanaSponsor.getFeePayerKeypair();
+    const link = await this.getLink(userId);
+    if (!kp || !link.walletAddress) return;
+
+    const vault: any = await this.call('GET', `/vaults/${encodeURIComponent(String(payout.vaultId))}`, t);
+    const program = new PublicKey(vault.address);
+    const asset = new PublicKey(vault.token.address);
+    const owner = new PublicKey(link.walletAddress);
+    const conn = new Connection(getMainnetSolanaRpcUrl(this.config), 'confirmed');
+
+    const candidates = [0, 1, 2, 3].map((i) => PublicKey.findProgramAddressSync([Buffer.from('receipt'), asset.toBuffer(), Buffer.from([i])], program)[0]);
+    const [assetInfo, ...receiptInfos] = await conn.getMultipleAccountsInfo([asset, ...candidates]);
+    const receipts = candidates.map((mint, i) => ({ mint, info: receiptInfos[i] })).filter((r) => r.info);
+    if (!assetInfo || receipts.length !== 1) { this.logger.warn(`claim accounts skipped: cannot tell the receipt mint of vault ${payout.vaultId}`); return; }
+
+    const wanted = [{ mint: receipts[0].mint, tokenProgram: receipts[0].info!.owner }, { mint: asset, tokenProgram: assetInfo.owner }]
+      .map((m) => ({ ...m, ata: getAssociatedTokenAddressSync(m.mint, owner, false, m.tokenProgram) }));
+    const existing = await conn.getMultipleAccountsInfo(wanted.map((w) => w.ata));
+    const missing = wanted.filter((_, i) => !existing[i]);
+    // A wallet holding no SOL at all does not exist on-chain, and Ample cannot test-run a claim for it.
+    const empty = (await conn.getBalance(owner)) === 0;
+    if (!missing.length && !empty) return;
+
+    if (Date.now() - this.payerBalance.at > 60_000) this.payerBalance = { at: Date.now(), lamports: await conn.getBalance(kp.publicKey) };
+    if (this.payerBalance.lamports < 20_000_000) {
+      this.logger.warn('claim accounts skipped: fee payer balance below 0.02 SOL');
+      throw new BadRequestException('Loofta cannot cover this claim right now. Please try again later.');
+    }
+    try {
+      await assertPerUserAtaCreationCapNotExceeded(this.supabase, userId, missing.length, 'ample-claim');
+    } catch {
+      throw new BadRequestException('You reached today\'s limit of new prize accounts. Please try again tomorrow.');
+    }
+
+    const tx = new Transaction();
+    for (const m of missing) {
+      const allowed = await guardAtaSponsorship(this.supabase, owner.toBase58(), m.mint.toBase58(), `ample-claim:${payoutId}`, undefined, userId);
+      if (!allowed) throw new BadRequestException('Loofta already paid for this prize account before and it was closed since. Please contact support.');
+      tx.add(createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, m.ata, owner, m.mint, m.tokenProgram));
+    }
+    // The bare minimum for the wallet to exist, strictly once per wallet ever (no caller id, so the guard allows no repeat).
+    if (empty && await guardAtaSponsorship(this.supabase, owner.toBase58(), 'SOL-minimum', `ample-claim:${payoutId}`)) {
+      const lamports = (await conn.getMinimumBalanceForRentExemption(0)) + 10_000;
+      tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: owner, lamports }));
+    }
+    if (!tx.instructions.length) return;
+    const sig = await sendAndConfirmTransaction(conn, tx, [kp], { commitment: 'confirmed' });
+    this.logger.log(`SPONSOR_ATA_CREATE user=${userId} intent=ampleClaim:${payoutId} solMinimum=${empty} count=${missing.length} owners=${owner.toBase58()} sig=${sig.slice(0, 16)}`);
+  }
+
   /** Solana claims take exactly one payout id per call and compound back into the vault. */
   async buildClaim(userId: string, payoutId: string, plain = false) {
     this.requireTx();
+    await this.openClaimAccounts(userId, payoutId);
     const tx: any = await this.call('POST', '/tx/claim', { kind: 'session', userId }, { body: { payoutIds: [payoutId], sourceChainId: 101 } });
     return this.sponsorFee(userId, tx, !plain);
   }
