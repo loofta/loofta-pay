@@ -877,7 +877,11 @@ export class AmpleService {
       const actual = /^\d+$/.test(String(usdcPos?.depositsToken ?? '')) ? BigInt(usdcPos.depositsToken) : 0n;
       const agrees = actual > 0n ? Math.abs(Number(bal - actual)) / Number(actual) < 0.05 : bal === 0n;
       const dollarYears = dollarMs / (365 * 24 * 3600 * 1000);
-      const apy = spanMs >= 7 * 24 * 3600 * 1000 && agrees && dollarYears > 0
+      // Only when the record is complete: it must start with a deposit (a first event that is a claim means the stake which
+      // won it was never recorded), and the average amount held has to be real money, or the ratio is meaningless.
+      const complete = data[0].kind === 'deposit';
+      const averageHeld = spanMs > 0 ? dollarMs / spanMs : 0;
+      const apy = complete && averageHeld >= 5 && spanMs >= 7 * 24 * 3600 * 1000 && agrees && dollarYears > 0
         ? Math.round(((Number(won) / scale) / dollarYears) * 1000) / 10
         : null;
       return { totalWonBase: won.toString(), yourApy: apy, trackedSince: data[0].created_at as string };

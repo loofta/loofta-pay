@@ -727,7 +727,6 @@ export function StakeToWin() {
   const solPosUsd = posUsd(solOverview);
   // Anything at all left in the old pool, including tiny leftovers that round to $0.00.
   const solHasAny = solPosUsd >= 0.01;
-  const wonReturnPct = wonBase > BigInt(0) && stakedNum > 0 ? (Number(wonBase) / 1e6 / stakedNum) * 100 : null;
 
   return (
     <div
@@ -861,7 +860,6 @@ export function StakeToWin() {
                     {overview?.yourApy !== null && overview?.yourApy !== undefined
                       ? <EarnRow label="Your APR" value={pct(overview.yourApy)} strong />
                       : apr ? <EarnRow label="Pool average, paid as prizes" value={`~${pct(apr)} a year`} /> : null}
-                    {wonReturnPct !== null ? <EarnRow label="Return so far" value={`${wonReturnPct < 0.01 ? "<0.01" : wonReturnPct.toFixed(2)}% of your stake`} /> : null}
                     {claimableBase > BigInt(0) ? (
                       <button type="button" disabled={busy !== null || !st?.canTransact} onClick={claimAll}
                         style={{ padding: "12px 24px", borderRadius: 14, border: "none", background: GRAD, color: "#fff", fontFamily: SORA, fontWeight: 700, fontSize: 16, cursor: "pointer", opacity: busy !== null ? 0.6 : 1 }}>
