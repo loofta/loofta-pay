@@ -1,5 +1,5 @@
 /** The whole offer, in three lines. */
-export const PACK_FACTS = ["Bonus tickets worth $10 to $150.", "Unlocked with a deposit of at least $10.", "One pack per user."];
+export const PACK_FACTS = ["Win cash, stocks, AirPods, GTA VI or bonus tickets.", "A prize unlocks with a deposit of $10 to $150, depending on what you pull.", "One pack per user."];
 
 export function PackFacts({ className = "text-base text-white/90" }: { className?: string }) {
   return (

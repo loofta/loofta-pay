@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PackFacts } from "@/components/ample-pack/PackFacts";
+import { AmplePackInfoDialog } from "@/components/ample-pack/AmplePackInfoDialog";
+import { prizeOf } from "@/components/ample-pack/prizes";
 
 const MONO = "var(--font-home-mono), 'JetBrains Mono', monospace";
 
@@ -35,6 +38,7 @@ function MiniPack({ locked }: { locked: boolean }) {
 
 /** Home card: the free Ample pack offer. Locked with a progress bar until $10 of payments, then rip it, then unlock it with a deposit. */
 export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: string; getAccessToken: () => Promise<string | null>; demoPack?: PackResp }) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const q = useQuery({
     queryKey: ["ample-pack", userId],
     enabled: !!userId && !demoPack,
@@ -65,7 +69,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
   const paused = !!p?.paused || (preparing && d?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED");
   const drawOver = p?.drawEndsAt && new Date(String(p.drawEndsAt)).getTime() < Date.now();
   // Stays on the home screen from the rip until the campaign ends (the bonus draw has finished).
-  if (d?.eligible && (!p || !["UNOPENED", "OPENED", "UNLOCKED", "EXPIRED"].includes(st) || (st !== "OPENED" && drawOver))) return null;
+  if (d?.eligible && (!p || !["UNOPENED", "OPENED", "UNLOCKED", "EXPIRED"].includes(st) || (st !== "OPENED" && drawOver && (st === "EXPIRED" || p?.reward?.kind === "BONUS" || !p?.reward)))) return null;
 
   const locked = !d?.eligible;
   const unlocked = st === "UNLOCKED";
@@ -78,15 +82,18 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
   const done = Math.min(d?.progressUsd ?? 0, need);
   const pct = Math.round((done / need) * 100);
 
+  const won = prizeOf(p);
+  const tickets = !won || won.type === "tickets";
+  const prize = won?.title ?? "prize";
   const paidUp = (d?.progressUsd ?? 0) >= need;
   const title = paused ? "Pack campaign paused" : preparing && paidUp ? "Your free Ample pack is coming" : unlocked ? "Your gift is on the way" : expired ? "Ample pack expired" : st === "OPENED" ? "Unlock your Ample pack" : "FREE Ample pack";
   const sub = paused ? "Your pack is saved. You can rip it when the campaign opens again."
     : preparing && paidUp ? "Your $10 is in. Your pack is being prepared, it will be ready to rip here soon."
     : locked ? `Pay $${need} in total to rip it.`
-    : unlocked ? `Your $${p?.bonusTickets ?? ""} in bonus tickets count in the draw ending ${fd(p?.drawEndsAt)}. Keep your deposit in until then.`
-    : expired ? "The deposit window passed, so this bonus will not count."
-    : st === "OPENED" ? `Deposit $${depNeed.toFixed(2)} into Earn${p?.fundingDeadline ? ` by ${fd(p.fundingDeadline)}` : ""} to unlock your $${p?.bonusTickets ?? ""} in bonus tickets.${Number(p?.withdrawnBeforeOpenUsd) > 0 ? ` That is $${Number(p?.minDepositUsd).toFixed(2)} plus $${Number(p?.withdrawnBeforeOpenUsd).toFixed(2)} you took out of Earn recently.` : ""}`
-    : "Rip it open to see your bonus.";
+    : unlocked ? (tickets ? `Your ${prize} count in the draw ending ${fd(p?.drawEndsAt)}. Keep your deposit in until then.` : `You won: ${prize}. Keep your deposit in until it is delivered.`)
+    : expired ? "The deposit window passed, so this prize will not count."
+    : st === "OPENED" ? `Deposit $${depNeed.toFixed(2)} into Earn${p?.fundingDeadline ? ` by ${fd(p.fundingDeadline)}` : ""} to unlock your ${prize}.${Number(p?.withdrawnBeforeOpenUsd) > 0 ? ` That is $${Number(p?.minDepositUsd).toFixed(2)} plus $${Number(p?.withdrawnBeforeOpenUsd).toFixed(2)} you took out of Earn recently.` : ""}`
+    : "Rip it open to see your prize.";
   const cta = paused || (preparing && paidUp) ? "" : locked ? "Send to unlock" : st === "OPENED" ? "Add to Earn" : unlocked || expired ? "See your pack" : "Rip your pack";
   const href = locked ? "/app/send" : st === "OPENED" ? "/app/stake" : "/app/pack";
   const showDeposit = st === "OPENED" || unlocked;
@@ -101,6 +108,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
         <div style={{ display: "flex", flexDirection: "column" }}>
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>{title}</span>
+            <button type="button" onClick={() => setInfoOpen(true)} aria-label="What is in the pack" style={{ cursor: "pointer", flex: "none", width: 22, height: 22, borderRadius: "50%", border: "1px solid rgba(255,255,255,.35)", background: "transparent", color: "#C9D6CE", fontSize: 13, fontWeight: 800, lineHeight: 1 }}>i</button>
           </span>
           <span style={{ fontSize: 15, color: "#B7C4BC" }}>{sub}</span>
         </div>
@@ -137,6 +145,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
         `}</style>
         {cta && <Link href={href} className="amp-cta">{cta}</Link>}
       </div>
+      <AmplePackInfoDialog open={infoOpen} onOpenChange={setInfoOpen} />
     </div>
   );
 }

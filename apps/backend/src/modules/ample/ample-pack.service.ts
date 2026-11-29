@@ -78,7 +78,8 @@ export class AmplePackService {
     const rw = r?.reward ?? null;
     const rewards: any[] = Array.isArray(raw.lineup?.rewards) ? raw.lineup.rewards : [];
     const bonusAmounts = rewards.filter((x) => String(x?.kind) === 'BONUS').map((x) => Number(x.amountUsd)).filter((n) => Number.isFinite(n));
-    const minDep = Number(rw?.minDepositUsd ?? rewards[0]?.minDepositUsd ?? raw.minDepositUsd ?? 0) || 0;
+    const lowest = rewards.map((x) => Number(x.minDepositUsd)).filter((n) => Number.isFinite(n));
+    const minDep = Number(rw?.minDepositUsd ?? (lowest.length ? Math.min(...lowest) : raw.minDepositUsd ?? 0)) || 0;
     const needed = r?.depositNeededUsd != null ? Number(r.depositNeededUsd) : minDep;
     const state = String(r?.state ?? '');
     let status = String(raw.status ?? '');
