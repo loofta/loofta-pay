@@ -12,6 +12,18 @@ const SWEEPABLE_MINTS = new Set([
   '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', // USDC devnet
 ]);
 
+/** Most a finished burner can hold and still count as leftover dust (0.05 USDC, 6 decimals). */
+export const BURNER_DUST_UNITS = 50_000n;
+
+/** USDC the burner holds across its token accounts, in base units. */
+export async function burnerUsdcUnits(conn: Connection, owner: PublicKey): Promise<bigint> {
+  const accounts = await conn.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID });
+  return accounts.value.reduce((total, a) => {
+    const info = (a.account.data as { parsed?: { info?: { mint?: string; tokenAmount?: { amount?: string } } } }).parsed?.info;
+    return info?.mint && SWEEPABLE_MINTS.has(info.mint) ? total + BigInt(info.tokenAmount?.amount ?? '0') : total;
+  }, 0n);
+}
+
 export interface BurnerReclaimResult {
   /** null when there was nothing to reclaim (no open token accounts, no lamports). */
   signature: string | null;

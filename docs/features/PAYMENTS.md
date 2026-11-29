@@ -295,10 +295,10 @@ schedule — see [Claim to bank](#claim-to-bank-nigeria--paj-cash).
 |---|---|---|---|
 | `ClaimProcessorService` | `processPendingClaims` | every minute | Processes NEAR-Intents cross-chain claim deposits. Gated by `AUTO_PROCESS_CLAIMS` (default true). |
 | " | `cronSweepPendingBurners` | every minute | Retries burner→recipient sweeps for `PRIVATE_TRANSFER_PENDING` claims — survives server restarts, unlike the old in-process `setTimeout` retry. Re-entrancy guarded. |
-| " | `cronReclaimFinishedClaimBurners` | every 10 min | Reclaims ATA rent from terminal, mainnet-only burners, batch of 10. |
+| " | `cronReclaimFinishedClaimBurners` | every 10 min | Reclaims ATA rent from terminal, mainnet-only burners, batch of 10. Skips (and logs) any burner still holding more than 0.05 USDC. Gated by `AUTO_PROCESS_CLAIMS`. |
 | `SwapProcessorService` | `processPendingSwaps` | every minute | Same-chain swaps for claims/organizations. Gated by `AUTO_PROCESS_SWAPS`. |
 | " | `expireOpenPayments` | every hour | Marks `OPEN` payments past `expires_at` as `EXPIRED`. |
-| `SolanaTxVerifierService` | `verifyPendingTxHashes` | every minute | Verifies `PRIVATE_TRANSFER_PENDING` claims with a saved `sender_tx_hash` directly against Solana RPC. |
+| `SolanaTxVerifierService` | `verifyPendingTxHashes` | every minute | Marks burner-routed `IN_FLIGHT` payments as paid once the burner holds the money (no age limit; every 30 min after 24h), and verifies burnerless `PRIVATE_TRANSFER_PENDING` hashes (24h limit). **Production-only**, not affected by `AUTO_PROCESS_CLAIMS`. |
 | `PrivateBalanceProcessorService` | deposit/withdrawal processing | every minute | Separate PER private-balance feature. **Production-only** — disabled elsewhere to avoid racing prod over shared burner rows. |
 | `paj-cash-processor.service.ts` | order reconciliation | every 20s | **Only** reconciliation path for PAJ Cash orders — no webhook exists. |
 | `user-deposits-processor.service.ts` | deposit reconciliation | every minute | Adjacent deposits feature — see [Users → Deposit](USERS.md#deposit). |

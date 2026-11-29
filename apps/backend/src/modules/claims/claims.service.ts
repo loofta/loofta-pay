@@ -44,7 +44,7 @@ import { MagicblockQuestService } from '../magicblock-quest/magicblock-quest.ser
 import { PajCashBankService } from '../paj-cash/paj-cash-bank.service';
 import { guardAtaSponsorship } from '@/common/ata-sponsorship-guard';
 import { tokenAccountExists } from '@/common/token-account-exists';
-import { reclaimBurnerFunds } from '@/common/burner-reclaim';
+import { BURNER_DUST_UNITS, burnerUsdcUnits, reclaimBurnerFunds } from '@/common/burner-reclaim';
 import { LightCompressionService } from '@/common/light-compression.service';
 import { selectInChunks } from '@/common/in-chunks';
 import { PajCashOrdersService } from '../paj-cash/paj-cash-orders.service';
@@ -113,6 +113,9 @@ export function runWithPartnerBatchAllowance<T>(batchSize: number, fn: () => Pro
 
 @Injectable()
 export class ClaimsService {
+  /** Finished burners found still holding money: left out of rent reclaim so they don't fill its batch. */
+  private readonly fundedFinishedBurnerIds = new Set<string>();
+
   private readonly logger = new Logger(ClaimsService.name);
   private readonly baseUrl: string;
   private readonly usdcMint: PublicKey;
@@ -2827,6 +2830,8 @@ export class ClaimsService {
    * the existing private-sweep dust sweep. OPEN funded-but-unclaimed burners hold user money and
    * are never touched.
    *
+   * A finished status is not proof the money left, so a burner still holding more than dust is never touched.
+   *
    * Requires migration 20260729130000 (burner_reclaimed_at on payments) — until it's applied the
    * query fails with "column does not exist" and this logs + skips harmlessly.
    */
@@ -2835,7 +2840,7 @@ export class ClaimsService {
     const feePayerKp = this.solanaSponsor.getFeePayerKeypair();
     if (!feePayerKp) return;
 
-    const { data: rows, error } = await this.supabaseService.payments
+    let query = this.supabaseService.payments
       .select('id, burner_address, burner_encrypted_secret')
       .in('status', ['SUCCESS', 'CANCELLED'])
       .not('burner_address', 'is', null)
@@ -2843,9 +2848,11 @@ export class ClaimsService {
       // A funded partner payout is marked SUCCESS before the person withdraws it, but its money is still in the burner.
       .or('partner_id.is.null,partner_withdrawn_at.not.is.null')
       .eq('is_devnet', false)
-      .is('burner_reclaimed_at', null)
-      .order('created_at', { ascending: true })
-      .limit(10);
+      .is('burner_reclaimed_at', null);
+    if (this.fundedFinishedBurnerIds.size) {
+      query = query.not('id', 'in', `(${[...this.fundedFinishedBurnerIds].join(',')})`);
+    }
+    const { data: rows, error } = await query.order('created_at', { ascending: true }).limit(10);
     if (error) {
       this.logger.warn(`[BurnerReclaim] query failed (migration 20260729130000 applied yet?): ${error.message}`);
       return;
@@ -2857,6 +2864,14 @@ export class ClaimsService {
       try {
         const secretKey = this.decryptClaimBurnerSecret(row.burner_encrypted_secret as string, row.burner_address as string);
         const burnerKeypair = Keypair.fromSecretKey(new Uint8Array(secretKey));
+        const held = await burnerUsdcUnits(conn, burnerKeypair.publicKey);
+        if (held > BURNER_DUST_UNITS) {
+          this.fundedFinishedBurnerIds.add(row.id as string);
+          this.logger.error(
+            `[BurnerReclaim] claim ${row.id} is finished but its burner still holds ${Number(held) / 1e6} USDC — not reclaiming, needs a manual check`,
+          );
+          continue;
+        }
         const result = await reclaimBurnerFunds(conn, burnerKeypair, feePayerKp);
         await this.supabaseService.payments
           .update({ burner_reclaimed_at: new Date().toISOString() })

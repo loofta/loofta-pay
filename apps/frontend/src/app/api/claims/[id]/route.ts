@@ -700,6 +700,10 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
       if (isPayerLegSettling && isPrivate === true && ep.direction !== "from_recipient") {
         updateData.status = "IN_FLIGHT";
         delete updateData.paid_at;
+      } else if (isPayerLegSettling && ep.burner_address) {
+        // Money in a burner has not reached the recipient yet, so it is never SUCCESS here. Same rule as the
+        // backend's updateStatus; this route is the fallback when that call fails.
+        updateData.status = "PRIVATE_TRANSFER_PENDING";
       }
 
       const { data, error } = await supabase

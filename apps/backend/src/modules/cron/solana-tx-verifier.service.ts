@@ -5,6 +5,11 @@ import { Connection } from '@solana/web3.js';
 import { ClaimsService } from '../claims/claims.service';
 import { RedisService } from '@/redis/redis.service';
 import { getMainnetSolanaRpcUrl } from '@/common/solana-cluster-env';
+import { isCronEnabled } from '@/common/cron-gate';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Burner payments older than a day are still checked, but less often to limit RPC calls. */
+const OLD_BURNER_RECHECK_MS = 30 * 60 * 1000;
 
 export interface TxVerifierResult {
   claimId: string;
@@ -18,6 +23,7 @@ export class SolanaTxVerifierService {
   private readonly logger = new Logger(SolanaTxVerifierService.name);
   private isProcessing = false;
   private connection: Connection;
+  private oldBurnerCheckedAt = new Map<string, number>();
 
   constructor(
     private readonly claimsService: ClaimsService,
@@ -29,7 +35,8 @@ export class SolanaTxVerifierService {
 
   @Cron(CronExpression.EVERY_MINUTE)
   async handleCron() {
-    if (this.configService.get<string>('AUTO_PROCESS_CLAIMS', 'true') !== 'true') return;
+    // Not behind AUTO_PROCESS_CLAIMS: this is the only thing that marks a private send as paid.
+    if (!isCronEnabled(this.configService)) return;
     await this.verifyPendingTxHashes();
   }
 
@@ -51,12 +58,15 @@ export class SolanaTxVerifierService {
       if (pending.length === 0) return results;
 
       const now = Date.now();
+      // A hash with no burner is given up on after a day. A burner payment never is: the money may be sitting there.
       const active = pending.filter((c) => {
-        if (!c.created_at) return true;
-        return now - new Date(c.created_at).getTime() < 24 * 60 * 60 * 1000;
+        if (!c.created_at || now - new Date(c.created_at).getTime() < DAY_MS) return true;
+        if (!c.hasBurner) return false;
+        if (now - (this.oldBurnerCheckedAt.get(c.id) ?? 0) < OLD_BURNER_RECHECK_MS) return false;
+        this.oldBurnerCheckedAt.set(c.id, now);
+        return true;
       });
-      const expired = pending.filter((c) => !active.includes(c));
-      for (const c of expired) {
+      for (const c of pending.filter((p) => !p.hasBurner && !active.includes(p))) {
         this.logger.warn(`[SolanaTxVerifier] Skipping ${c.id} — tx older than 24h`);
         results.push({ claimId: c.id, txHash: c.sender_tx_hash, action: 'skipped', error: 'older than 24h' });
       }
