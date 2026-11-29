@@ -97,7 +97,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
   const tickets = !won || won.type === "tickets";
   const prize = won?.title ?? "prize";
   const paidUp = (d?.progressUsd ?? 0) >= need;
-  const title = checking ? "FREE Ample pack" : settingUp ? "Payment received" : paused ? "Pack campaign paused" : preparing && paidUp ? "Your free Ample pack is coming" : unlocked ? "Your gift is on the way" : expired ? "Ample pack expired" : st === "OPENED" ? "Unlock your Ample pack" : "FREE Ample pack";
+  const title = checking ? "FREE Ample pack" : settingUp ? "Payment received" : paused ? "Pack campaign paused" : preparing && paidUp ? "Your free Ample pack is coming" : unlocked ? (p?.reward?.kind === "BONUS" ? "Your bonus tickets are in" : "Your gift is on the way") : expired ? "Ample pack expired" : st === "OPENED" ? "Unlock your Ample pack" : "FREE Ample pack";
   const sub = checking ? "Checking your payments..."
     : settingUp ? "Your $10 is in. Setting up your pack, this can take up to a minute."
     : paused ? "Your pack is saved. You can rip it when the campaign opens again."
@@ -144,7 +144,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontFamily: MONO, fontSize: 13, color: "#9AA8A0" }}>
               <span>{unlocked ? "Deposit counted" : `$${deposited.toFixed(2)} counted`}</span>
-              <span>{unlocked ? "On the way" : `$${depNeed.toFixed(2)}`}</span>
+              <span>{unlocked ? (p?.reward?.kind === "BONUS" ? "In the draw" : "On the way") : `$${depNeed.toFixed(2)}`}</span>
             </div>
           </>
         )}

@@ -91,7 +91,8 @@ export class AmplePackService {
     const state = String(r?.state ?? '');
     let status = String(raw.status ?? '');
     if (status === 'OPENED' && state) {
-      if (/UNLOCK|COMPLETE|SETTLED|FULFIL|DELIVER|WON|READY/i.test(state)) status = 'UNLOCKED';
+      // ACTIVE is Ample's state once the deposit is in and the bonus counts.
+      if (state === 'ACTIVE' || /UNLOCK|COMPLETE|SETTLED|FULFIL|DELIVER|WON|READY/i.test(state)) status = 'UNLOCKED';
       else if (/EXPIRE|LOST|FAIL|CANCEL/i.test(state)) status = 'EXPIRED';
       else if (state !== 'DEPOSIT_REQUIRED') this.logger.log(`unrecognised pack receipt state: ${state}`);
     }

@@ -671,6 +671,9 @@ export function StakeToWin() {
 
   const t = overview?.tickets;
   const ticketCount = t?.totalTickets !== undefined ? Math.floor(Number(t.totalTickets)) : 0;
+  // Granted tickets (an Ample pack bonus) are part of Ample's total; shown separately so they can be seen.
+  const bonusTickets = Math.max(0, Math.floor(Number((t as { grantedBonusTickets?: unknown } | null | undefined)?.grantedBonusTickets ?? 0)) || 0);
+  const baseTickets = Math.max(0, ticketCount - bonusTickets);
   const pool = (legacy ? solStats?.tvlUsd : stats?.tvlUsd) ?? 0;
   const isStake = tab === "stake";
   const eff = isStake ? amt : Math.min(amt, stakedNum);
@@ -838,6 +841,15 @@ export function StakeToWin() {
               </div>
 
               <div style={{ padding: "clamp(18px,3.2vh,30px) 20px clamp(16px,2.6vh,24px)", display: "flex", flexDirection: "column", gap: "clamp(12px,2.3vh,24px)" }}>
+                {authenticated && !legacy && bonusTickets > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "14px 16px", borderRadius: 18, background: "rgba(255,122,42,0.1)", border: "1px solid rgba(255,122,42,0.45)", textAlign: "center" }}>
+                    <span style={{ fontSize: 15, color: "#C9C6CF" }}>Your tickets this draw</span>
+                    <span style={{ fontFamily: SORA, fontWeight: 800, fontSize: 20, color: "#F2EFE8" }}>
+                      {baseTickets.toLocaleString("en-US")} tickets <span style={{ color: "#FF8A3D" }}>+ {bonusTickets.toLocaleString("en-US")} bonus tickets</span>
+                    </span>
+                    <span style={{ fontSize: 15, color: "#8A8893" }}>{ticketCount.toLocaleString("en-US")} in total</span>
+                  </div>
+                ) : null}
                 {!isStake && (
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, textAlign: "center" }}>
                     <Mini label="Your balance" value={`$${fmt(stakedNum)}`} />
@@ -886,22 +898,27 @@ export function StakeToWin() {
                   </span>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: `repeat(${presets.length},1fr)`, gap: 8 }}>
-                  {presets.map((pr) => {
-                    const on = pr.value === amount;
-                    return (
-                      <button key={pr.label} type="button" className="stk-pad stk-preset" onClick={() => setAmount(pr.value)}
-                        style={{ cursor: "pointer", textAlign: "center", borderRadius: 14, fontWeight: 700, fontSize: 15, background: on ? "rgba(255,90,26,0.12)" : "#0B0B0E", border: `1px solid ${on ? "rgba(255,122,42,0.6)" : "rgba(255,255,255,0.08)"}`, color: on ? "#FF8A3D" : "#F2EFE8", fontFamily: "inherit" }}>
-                        {pr.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* nothing to withdraw: no percentage buttons and no odds line */}
+                {isStake || hasStake ? (
+                  <>
+                    <div style={{ display: "grid", gridTemplateColumns: `repeat(${presets.length},1fr)`, gap: 8 }}>
+                      {presets.map((pr) => {
+                        const on = pr.value === amount;
+                        return (
+                          <button key={pr.label} type="button" className="stk-pad stk-preset" onClick={() => setAmount(pr.value)}
+                            style={{ cursor: "pointer", textAlign: "center", borderRadius: 14, fontWeight: 700, fontSize: 15, background: on ? "rgba(255,90,26,0.12)" : "#0B0B0E", border: `1px solid ${on ? "rgba(255,122,42,0.6)" : "rgba(255,255,255,0.08)"}`, color: on ? "#FF8A3D" : "#F2EFE8", fontFamily: "inherit" }}>
+                            {pr.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15, color: "#8A8893" }}>
-                  <span>{isStake ? "+" : "−"}{fmt(eff * TICKETS_PER_DOLLAR)} tickets</span>
-                  <span style={{ fontWeight: 700, color: "#F2EFE8" }}>Odds {oddsText(oddsBefore)} → {oddsText(oddsAfter)}</span>
-                </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15, color: "#8A8893" }}>
+                      <span>{isStake ? "+" : "−"}{fmt(eff * TICKETS_PER_DOLLAR)} tickets</span>
+                      <span style={{ fontWeight: 700, color: "#F2EFE8" }}>Odds {oddsText(oddsBefore)} → {oddsText(oddsAfter)}</span>
+                    </div>
+                  </>
+                ) : null}
 
                 {baseMode ? (() => {
                   const locked = !isStake && privateAdded;
@@ -1215,7 +1232,7 @@ function BoostDetails({ tickets, streak, boosts }: { tickets: unknown; streak: u
       <style>{`@keyframes bc-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,122,42,0.45)}50%{box-shadow:0 0 0 7px rgba(255,122,42,0)}}@keyframes bc-pop{0%{transform:scale(.7)}60%{transform:scale(1.12)}100%{transform:scale(1)}}`}</style>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 15, color: "#8A8893" }}>Bonus tickets</span>
+        <span style={{ fontSize: 15, color: "#8A8893" }}>Ticket multipliers</span>
         <InfoTip below label="About ticket bonuses" text="Loyalty reaches 1.1x after two full weeks of holding, and a large withdrawal resets it. Luck adds 0.02x for every week without a prize, up to 1.4x, and resets when you win. Streak adds 0.02x for every week in a row you add $10 or more, up to 1.24x. Together they reach 1.91x at most. These are estimates and can change before the draw." />
       </div>
       <div style={{ height: 8, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden", marginTop: -6 }}>
