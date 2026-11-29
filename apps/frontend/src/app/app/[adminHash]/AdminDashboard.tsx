@@ -38,13 +38,14 @@ const SubscriptionsTab = dynamic(() => import("./tabs/SubscriptionsTab").then((m
 const AnalyticsTab = dynamic(() => import("./tabs/AnalyticsTab").then((m) => m.AnalyticsTab), { loading: tabLoading, ssr: false });
 const DepositsTab = dynamic(() => import("./tabs/DepositsTab").then((m) => m.DepositsTab), { loading: tabLoading, ssr: false });
 const PartnersTab = dynamic(() => import("./tabs/PartnersTab").then((m) => m.PartnersTab), { loading: tabLoading, ssr: false });
+const AmplePacksTab = dynamic(() => import("./tabs/AmplePacksTab").then((m) => m.AmplePacksTab), { loading: tabLoading, ssr: false });
 const EarnTab = dynamic(() => import("./tabs/EarnTab").then((m) => m.EarnTab), { loading: tabLoading, ssr: false });
 const GiveawaysTab = dynamic(() => import("./tabs/GiveawaysTab").then((m) => m.GiveawaysTab), { loading: tabLoading, ssr: false });
 
-type AdminTab = "payments" | "sparks" | "waitlist" | "analytics" | "blink" | "cashout" | "lottery" | "packs" | "subscriptions" | "giveaways" | "weekly-quest" | "earn" | "deposits" | "partners";
+type AdminTab = "payments" | "sparks" | "waitlist" | "analytics" | "blink" | "cashout" | "lottery" | "packs" | "subscriptions" | "giveaways" | "weekly-quest" | "earn" | "ample-packs" | "deposits" | "partners";
 const ADMIN_TAB_STORAGE_KEY = "loofta-admin-active-tab";
 const ADMIN_TAB_QUERY_KEY = ["admin-active-tab"];
-const VALID_ADMIN_TABS: AdminTab[] = ["payments", "sparks", "waitlist", "analytics", "blink", "cashout", "lottery", "packs", "subscriptions", "giveaways", "weekly-quest", "earn", "deposits", "partners"];
+const VALID_ADMIN_TABS: AdminTab[] = ["payments", "sparks", "waitlist", "analytics", "blink", "cashout", "lottery", "packs", "subscriptions", "giveaways", "weekly-quest", "earn", "ample-packs", "deposits", "partners"];
 
 function loadStoredAdminTab(): AdminTab {
   if (typeof window === "undefined") return "payments";
@@ -876,7 +877,7 @@ export default function AdminDashboard() {
               () => fetchPajCash(pajCashPage, pajCashStatusFilter, pajCashDirectionFilter)
             ) :
             activeTab === "lottery" ? () => { reconcileAndFetchLottery(lotteryPage, lotteryStatusFilter); fetchGifts(giftsPage); fetchReferralFees(); } :
-            activeTab === "giveaways" || activeTab === "weekly-quest" || activeTab === "packs" || activeTab === "subscriptions" || activeTab === "earn" || activeTab === "deposits" || activeTab === "partners" ? () => {} : // self-contained tabs refresh themselves
+            activeTab === "giveaways" || activeTab === "weekly-quest" || activeTab === "packs" || activeTab === "subscriptions" || activeTab === "earn" || activeTab === "ample-packs" || activeTab === "deposits" || activeTab === "partners" ? () => {} : // self-contained tabs refresh themselves
             () => fetchWaitlist(waitlistPage, { search: waitlistSearch, access: waitlistAccessFilter, sortCol: waitlistSortCol, sortDir: waitlistSortDir })
           }
           disabled={loading || sparksLoading || waitlistLoading || analyticsLoading || blinkLoading || cashoutLoading || withdrawalsLoading || pajCashLoading || lotteryLoading}
@@ -992,6 +993,13 @@ export default function AdminDashboard() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("ample-packs")}
+          className={`px-4 py-2 text-base md:text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === "ample-packs" ? "border-emerald-500 text-emerald-400" : "border-transparent text-gray-500 hover:text-gray-300"}`}
+        >
+          Ample packs
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("giveaways")}
           className={`px-4 py-2 text-base md:text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === "giveaways" ? "border-pink-500 text-pink-400" : "border-transparent text-gray-500 hover:text-gray-300"}`}
         >
@@ -1059,6 +1067,7 @@ export default function AdminDashboard() {
       {activeTab === "subscriptions" && <SubscriptionsTab />}
       {activeTab === "partners" && <PartnersTab />}
       {activeTab === "earn" && <EarnTab />}
+      {activeTab === "ample-packs" && <AmplePacksTab />}
       {activeTab === "deposits" && <DepositsTab />}
 
       {activeTab === "giveaways" && <GiveawaysTab />}

@@ -103,7 +103,7 @@ export class AmpleService {
       return this.call<T>(method, path, tier, opts, true);
     }
     this.logger.warn(`Ample ${method} ${path} -> ${res.status} ${code} (${json?.error?.requestId ?? 'no-req-id'})`);
-    throw new HttpException({ statusCode: res.status, code, message: json?.error?.message ?? 'Staking provider error' }, res.status);
+    throw new HttpException({ statusCode: res.status, code, message: json?.error?.message ?? 'Staking provider error', requestId: json?.error?.requestId }, res.status);
   }
 
   /** One cached JWT per user, reused until 30s before expiry. Asks for `tx` and falls back to read-only if not approved. */

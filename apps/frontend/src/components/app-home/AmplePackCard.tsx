@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PackFacts } from "@/components/ample-pack/PackFacts";
 import { AmplePackInfoDialog } from "@/components/ample-pack/AmplePackInfoDialog";
@@ -44,6 +44,10 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
     enabled: !!userId && !demoPack,
     retry: 0,
     staleTime: 5_000,
+    // Paint the last known state at once, so a return visit never flashes "0% paid" while loading.
+    placeholderData: () => {
+      try { const v = userId ? localStorage.getItem(`ample-pack:${userId}`) : null; return v ? (JSON.parse(v) as PackResp) : undefined; } catch { return undefined; }
+    },
     refetchOnWindowFocus: true,
     // Fast while they are waiting for a payment to count or the campaign to start, slow once it is in their hands.
     refetchInterval: (query) => {
@@ -58,13 +62,20 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
     },
   });
 
+  useEffect(() => {
+    if (!userId || !q.data || q.isPlaceholderData) return;
+    try { localStorage.setItem(`ample-pack:${userId}`, JSON.stringify(q.data)); } catch { /* private mode */ }
+  }, [userId, q.data, q.isPlaceholderData]);
+
   const d = demoPack ?? q.data;
+  const checking = !d && !q.isError; // nothing known yet: say so, never show an unpaid state we have not checked
   const p = d?.pack;
   const st = String(p?.status ?? "");
   // Shown while loading or if the lookup fails, so the offer is never invisible. Only an explicit "no campaign" or a finished pack hides it.
   // Paid $10 but Ample has not switched the campaign on yet: keep the card, say the pack is being prepared. Any other reason hides it.
   // Closed campaign: hidden from people who have not paid, shown as paused to those who have.
-  const preparing = d?.reason === "AMPLE_PACK_NO_CAMPAIGN" || (d?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED" && (d.progressUsd ?? 0) >= (d.requiredUsd ?? 10));
+  const settingUp = d?.reason === "AMPLE_PACK_PREPARING";
+  const preparing = settingUp || d?.reason === "AMPLE_PACK_NO_CAMPAIGN" || (d?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED" && (d.progressUsd ?? 0) >= (d.requiredUsd ?? 10));
   if (d && d.reason && !preparing) return null;
   const paused = !!p?.paused || (preparing && d?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED");
   const drawOver = p?.drawEndsAt && new Date(String(p.drawEndsAt)).getTime() < Date.now();
@@ -86,15 +97,17 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
   const tickets = !won || won.type === "tickets";
   const prize = won?.title ?? "prize";
   const paidUp = (d?.progressUsd ?? 0) >= need;
-  const title = paused ? "Pack campaign paused" : preparing && paidUp ? "Your free Ample pack is coming" : unlocked ? "Your gift is on the way" : expired ? "Ample pack expired" : st === "OPENED" ? "Unlock your Ample pack" : "FREE Ample pack";
-  const sub = paused ? "Your pack is saved. You can rip it when the campaign opens again."
+  const title = checking ? "FREE Ample pack" : settingUp ? "Payment received" : paused ? "Pack campaign paused" : preparing && paidUp ? "Your free Ample pack is coming" : unlocked ? "Your gift is on the way" : expired ? "Ample pack expired" : st === "OPENED" ? "Unlock your Ample pack" : "FREE Ample pack";
+  const sub = checking ? "Checking your payments..."
+    : settingUp ? "Your $10 is in. Setting up your pack, this can take up to a minute."
+    : paused ? "Your pack is saved. You can rip it when the campaign opens again."
     : preparing && paidUp ? "Your $10 is in. Your pack is being prepared, it will be ready to rip here soon."
     : locked ? `Pay $${need} in total to rip it.`
     : unlocked ? (tickets ? `Your ${prize} count in the draw ending ${fd(p?.drawEndsAt)}. Keep your deposit in until then.` : `You won: ${prize}. Keep your deposit in until it is delivered.`)
     : expired ? "The deposit window passed, so this prize will not count."
     : st === "OPENED" ? `Deposit $${depNeed.toFixed(2)} into Earn${p?.fundingDeadline ? ` by ${fd(p.fundingDeadline)}` : ""} to unlock your ${prize}.${Number(p?.withdrawnBeforeOpenUsd) > 0 ? ` That is $${Number(p?.minDepositUsd).toFixed(2)} plus $${Number(p?.withdrawnBeforeOpenUsd).toFixed(2)} you took out of Earn recently.` : ""}`
     : "Rip it open to see your prize.";
-  const cta = paused || (preparing && paidUp) ? "" : locked ? "Send to unlock" : st === "OPENED" ? "Add to Earn" : unlocked || expired ? "See your pack" : "Rip your pack";
+  const cta = checking || paused || (preparing && paidUp) ? "" : locked ? "Send to unlock" : st === "OPENED" ? "Add to Earn" : unlocked || expired ? "See your pack" : "Rip your pack";
   const href = locked ? "/app/send" : st === "OPENED" ? "/app/stake" : "/app/pack";
   const showDeposit = st === "OPENED" || unlocked;
 
@@ -102,7 +115,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
     <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 18px", borderRadius: 24, background: "linear-gradient(135deg,rgba(47,122,82,.22),rgba(22,26,24,.9))", border: "1px solid rgba(92,196,140,.28)" }}>
       <div style={{ position: "relative", flex: "none" }}>
         <MiniPack locked={locked} />
-        {locked && <span style={{ position: "absolute", left: 6, bottom: 2, fontFamily: MONO, fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: "#0E1411", border: "1px solid rgba(92,196,140,.4)", color: "#E8F5EE" }}>{pct}%</span>}
+        {locked && !checking && <span style={{ position: "absolute", left: 6, bottom: 2, fontFamily: MONO, fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: "#0E1411", border: "1px solid rgba(92,196,140,.4)", color: "#E8F5EE" }}>{pct}%</span>}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1 }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
@@ -113,7 +126,7 @@ export function AmplePackCard({ userId, getAccessToken, demoPack }: { userId?: s
           <span style={{ fontSize: 15, color: "#B7C4BC" }}>{sub}</span>
         </div>
         {(locked || st === "UNOPENED") && <PackFacts className="text-[15px] text-[#B7C4BC]" />}
-        {locked && (
+        {locked && !checking && (
           <>
             <div style={{ height: 8, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
               <div style={{ width: `${Math.max(pct, done > 0 ? 4 : 0)}%`, height: "100%", borderRadius: 999, background: "linear-gradient(90deg,#3FA874,#7BE0A8)", transition: "width .7s ease" }} />

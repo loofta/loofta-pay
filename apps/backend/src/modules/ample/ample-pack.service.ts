@@ -131,22 +131,49 @@ export class AmplePackService {
         own = await this.ownPacks(userId);
       } catch (e: any) {
         if (e?.getResponse?.()?.code !== 'AMPLE_USER_NOT_LINKED') throw e;
-        // First time on Ample: set up and link the person's Earn account on Base (no signature from them, gas is sponsored).
-        await this.companion.ready(userId);
-        own = await this.ownPacks(userId);
+        // First time on Ample: their Earn account has to be created and linked first, which takes a while. Do it in the background
+        // and answer now, so the app can show the payment as received straight away.
+        this.setUp(userId);
+        return { eligible: false, pack: null, reason: 'AMPLE_PACK_PREPARING', progressUsd: MIN_PAYMENT_USD, requiredUsd: MIN_PAYMENT_USD };
       }
       // One pack per user: the first one they were ever given is theirs. Only someone with none is issued one, under a reference
       // that is fixed per user, so asking twice can never create a second.
-      const issued = own.length ? own[own.length - 1] : await this.issue(userId, `loofta-${userId.replace(/[^A-Za-z0-9]/g, '-')}`);
+      const issued = own.length ? own[own.length - 1] : await this.issue(userId, this.reference(userId));
       const id = String(issued?.id ?? '');
       const detail = id ? await this.ample.request('GET', `/me/packs/${encodeURIComponent(id)}`, this.read(userId)).catch(() => issued) : issued;
-      return { eligible: true, pack: this.normalize(detail ?? issued) };
+      const pack = this.normalize(detail ?? issued);
+      void this.record(userId, pack);
+      return { eligible: true, pack };
     } catch (e: any) {
       const code = e?.getResponse?.()?.code as string | undefined;
+      void this.recordError(`none:${userId}`, userId, e);
       if (code?.startsWith('AMPLE_PACK_')) return { eligible: false, pack: null, reason: code, progressUsd: Math.min(totalUsd, MIN_PAYMENT_USD), requiredUsd: MIN_PAYMENT_USD };
       this.logger.warn(`pack lookup failed for ${userId}: ${e?.message ?? e}`);
       throw e;
     }
+  }
+
+  private reference(userId: string) { return `loofta-${userId.replace(/[^A-Za-z0-9]/g, '-')}`; }
+
+  /** Accounts being set up right now (value 0), or the time of the last failed try, so retries are spaced out. */
+  private readonly settingUp = new Map<string, number>();
+
+  /** Creates and links the person's Earn account on Base (no signature from them, gas is sponsored), then issues their one pack. */
+  private setUp(userId: string): void {
+    const last = this.settingUp.get(userId);
+    if (last === 0 || (last && Date.now() - last < 30_000)) return;
+    this.settingUp.set(userId, 0);
+    void (async () => {
+      try {
+        await this.companion.ready(userId);
+        if (!(await this.ownPacks(userId)).length) await this.issue(userId, this.reference(userId));
+        this.settingUp.delete(userId);
+      } catch (e: any) {
+        this.settingUp.set(userId, Date.now());
+        this.logger.warn(`pack setup failed for ${userId}: ${e?.message ?? e}`);
+        await this.recordError(`none:${userId}`, userId, e);
+      }
+    })();
   }
 
   /** Packs being opened right now, so a double click or two tabs can never open one pack twice. */
@@ -160,9 +187,136 @@ export class AmplePackService {
     if (this.opening.has(packId)) throw new BadRequestException('This pack is already being opened');
     this.opening.add(packId);
     try {
-      return this.normalize(await this.ample.request('POST', `/me/packs/${encodeURIComponent(packId)}/open`, this.packs(userId), { body: {} }));
+      const opened = this.normalize(await this.ample.request('POST', `/me/packs/${encodeURIComponent(packId)}/open`, this.packs(userId), { body: {} }));
+      // The open response may leave out fields the pack already had (campaign, lineup), keep those.
+      // A successful open clears any earlier error.
+      if (await this.record(userId, { ...mine.pack, ...opened, id: packId })) {
+        void this.supabase.getClient().from('ample_packs').update({ last_error: null, last_error_at: null }).eq('pack_id', packId).then(() => undefined, () => undefined);
+      }
+      return opened;
+    } catch (e: any) {
+      await this.recordError(packId, userId, e);
+      throw e;
     } finally {
       this.opening.delete(packId);
     }
+  }
+
+  /** Last row written per pack, so the frequent polling does not rewrite an unchanged row. */
+  private readonly written = new Map<string, string>();
+
+  /** Copies a pack into our own table for admin. Never throws: bookkeeping must not break the user's pack. */
+  private async record(userId: string, p: any): Promise<boolean> {
+    const id = String(p?.id ?? '');
+    if (!id) return false;
+    const rw = p.reward ?? p.receipt?.reward ?? null;
+    const num = (v: unknown) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+    const row = {
+      pack_id: id,
+      user_id: userId,
+      campaign: p.campaign ?? null,
+      campaign_state: p.lineup?.state ?? null,
+      status: String(p.status ?? 'UNKNOWN'),
+      receipt_state: p.receiptState ?? p.receipt?.state ?? null,
+      reward_id: rw?.id ?? null,
+      reward_kind: rw?.kind ?? null,
+      reward_name: rw?.displayName ?? null,
+      reward_amount_usd: num(rw?.amountUsd),
+      min_deposit_usd: num(p.minDepositUsd),
+      deposit_needed_usd: num(p.receipt?.depositNeededUsd),
+      deposited_usd: num(p.depositedUsd),
+      issued_at: p.issuedAt ?? null,
+      opened_at: p.openedAt ?? null,
+      funding_deadline: p.fundingDeadline ?? null,
+      draw_ends_at: p.drawEndsAt ?? null,
+      fulfillment_url: p.receipt?.fulfillmentUrl ?? null,
+    };
+    const signature = JSON.stringify(row);
+    if (this.written.get(id) === signature) return true;
+    try {
+      const db = this.supabase.getClient();
+      const { lineup, ...rest } = p; // the reward list is the same for everyone, not worth storing per row
+      const { error } = await db.from('ample_packs').upsert({ ...row, raw: rest, updated_at: new Date().toISOString() }, { onConflict: 'pack_id' });
+      if (error) { this.logger.warn(`pack record failed ${id}: ${error.message}`); return false; }
+      await db.from('ample_packs').delete().eq('pack_id', `none:${userId}`);
+      this.written.set(id, signature);
+      return true;
+    } catch (e: any) {
+      this.logger.warn(`pack record failed ${id}: ${e?.message ?? e}`);
+      return false;
+    }
+  }
+
+  /** Remembers why a pack could not be issued or opened. Never throws. */
+  private async recordError(packId: string, userId: string, e: any): Promise<void> {
+    try {
+      const r = e?.getResponse?.();
+      const text = [r?.code, r?.message ?? e?.message, r?.requestId].filter(Boolean).join(' | ').slice(0, 500);
+      const db = this.supabase.getClient();
+      const at = new Date().toISOString();
+      if (packId.startsWith('none:')) {
+        const { data } = await db.from('ample_packs').select('pack_id').eq('user_id', userId).neq('pack_id', packId).limit(1);
+        // someone who already has a pack gets the error on that pack
+        if (data?.length) await db.from('ample_packs').update({ last_error: text, last_error_at: at }).eq('pack_id', data[0].pack_id);
+        else await db.from('ample_packs').upsert({ pack_id: packId, user_id: userId, status: 'NO_PACK', last_error: text, last_error_at: at, updated_at: at }, { onConflict: 'pack_id' });
+      } else {
+        await db.from('ample_packs').update({ last_error: text, last_error_at: at }).eq('pack_id', packId);
+      }
+    } catch (err: any) {
+      this.logger.warn(`pack error record failed: ${err?.message ?? err}`);
+    }
+  }
+
+  /** Admin: every pack we know of, newest first, with who it belongs to. */
+  async adminList() {
+    const db = this.supabase.getClient();
+    const { data, error } = await db.from('ample_packs').select('*').order('updated_at', { ascending: false }).limit(2000);
+    if (error) throw new BadRequestException(`Could not read the pack table (has the ample_packs migration been run?): ${error.message}`);
+    const rows = data ?? [];
+    const ids = [...new Set(rows.map((r: any) => r.user_id))];
+    const names = new Map<string, any>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: users } = await db.from('users').select('privy_user_id, username, email').in('privy_user_id', ids.slice(i, i + 200));
+      for (const u of users ?? []) names.set(u.privy_user_id, u);
+    }
+    return { packs: rows.map((r: any) => ({ ...r, username: names.get(r.user_id)?.username ?? null, email: names.get(r.user_id)?.email ?? null })) };
+  }
+
+  /** Where the last sync stopped, so a large list is covered over several clicks. */
+  private syncFrom = 0;
+
+  /**
+   * Admin: re-read from Ample the packs of everyone set up on Earn. This picks up deposits made after a user last looked, and packs
+   * ripped before we kept this table. Read only on Ample's side: it never issues or opens a pack.
+   */
+  async adminSync() {
+    const db = this.supabase.getClient();
+    const userIds: string[] = [];
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data, error } = await db.from('ample_companions').select('user_id').order('created_at', { ascending: false }).range(from, from + 999);
+      if (error) throw new BadRequestException(`Could not read Earn accounts: ${error.message}`);
+      userIds.push(...(data ?? []).map((r: any) => String(r.user_id)));
+      if (!data || data.length < 1000) break;
+    }
+    let packs = 0, failed = 0;
+    const deadline = Date.now() + 45_000; // stay inside the request timeout
+    let done = 0;
+    const start = this.syncFrom < userIds.length ? this.syncFrom : 0;
+    for (let i = start; i < userIds.length && Date.now() < deadline; i += 4) {
+      const batch = userIds.slice(i, i + 4);
+      this.syncFrom = i + batch.length;
+      await Promise.all(batch.map(async (userId) => {
+        try {
+          for (const own of await this.ownPacks(userId)) {
+            const detail = await this.ample.request('GET', `/me/packs/${encodeURIComponent(String(own.id))}`, this.read(userId)).catch(() => own);
+            if (await this.record(userId, this.normalize(detail ?? own))) packs++; else failed++;
+          }
+        } catch (e: any) {
+          if (e?.getResponse?.()?.code !== 'AMPLE_USER_NOT_LINKED') failed++;
+        }
+      }));
+      done += batch.length;
+    }
+    return { users: userIds.length, checked: done, packs, failed };
   }
 }
