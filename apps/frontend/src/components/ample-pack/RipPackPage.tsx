@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import AmplePack3D from "./AmplePack3D";
 import { AmplePackInfoDialog } from "./AmplePackInfoDialog";
+import { PAYMENT_RULE } from "./PackFacts";
 import { prizeOf, type PrizeType } from "./prizes";
 import { DepositExplainer } from "./DepositExplainer";
 import { unlockAudioOnGesture, usePackSounds, useSoundOn } from "@/lib/amplePackSfx";
@@ -203,6 +204,7 @@ function RipPackInner() {
     return (
       <Screen anim="idle">
         <h1 className="text-3xl font-extrabold" style={shadow}>{pack.data?.reason === "AMPLE_PACK_PREPARING" ? "Payment received" : pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" ? "Your $10 is in, your pack is coming" : pack.data?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED" ? "The pack campaign is paused" : pack.data?.reason ? "No pack available right now" : "Pay $10 to unlock your free pack"}</h1>
+        {!pack.data?.reason && <p className="text-lg font-semibold" style={shadow}>{PAYMENT_RULE}</p>}
         {pack.data?.reason === "AMPLE_PACK_PREPARING" && <p className="text-lg font-semibold" style={shadow}>Setting up your pack, this can take up to a minute. Stay here, it appears on its own.</p>}
         {pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" && <p className="text-lg font-semibold" style={shadow}>We are getting your pack ready. Come back here soon and you can rip it.</p>}
         {(!pack.data?.reason || pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" || pack.data?.reason === "AMPLE_PACK_PREPARING") && (

@@ -113,6 +113,15 @@ export function AmplePackInfoDialog({ open, onOpenChange }: { open: boolean; onO
         <DialogTitle className="text-2xl font-extrabold">What is in the drop</DialogTitle>
         <DialogDescription className="text-base text-slate-300">One free pack. Your reward is saved before the reveal. Pay $10 in total on Loofta (from 24 Nov) to rip it.</DialogDescription>
 
+        <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+          <h3 className="text-lg font-bold">Which payments count</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-base text-slate-200">
+            <li>Payments to a username: X, Telegram, email or Loofta.</li>
+            <li>Payments to a payment app such as Venmo, Revolut or PayPal. They count once delivered.</li>
+            <li>Sends to a wallet address do not count.</li>
+          </ul>
+        </div>
+
         <PrizeGrid />
 
         <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">

@@ -3,7 +3,10 @@ import { SupabaseService } from '@/database/supabase.service';
 import { AmpleService } from './ample.service';
 import { AmpleCompanionService } from './ample-companion.service';
 
-/** Payments totalling this much (USD), made on or after the offer start, earn a pack. */
+/**
+ * Payments totalling this much (USD), made on or after the offer start, earn a pack. What counts: payments to a person (username,
+ * social handle or email) and payments delivered to a payment app. Sends to a wallet address do not count.
+ */
 const MIN_PAYMENT_USD = 10;
 const PACK_OFFER_START = '2026-11-24T00:00:00.000Z';
 
@@ -39,9 +42,13 @@ export class AmplePackService {
       .or(`sender_user_id.eq.${uid},and(created_by.eq.${uid},direction.eq.from_sender)`)
       .eq('is_devnet', false).in('status', ['SUCCESS', 'PRIVATE_TRANSFER_PENDING', 'IN_FLIGHT'])
       .gte('created_at', PACK_OFFER_START).order('created_at', { ascending: true }).limit(500);
+    // Payment app sends (Venmo, Revolut...) live in their own table. COMPLETE is only ever set by us, once the money is delivered.
+    const { data: apps } = await this.supabase.getClient().from('offramp_requests').select('id, amount_usdc, created_at')
+      .eq('user_id', userId).eq('status', 'COMPLETE').gte('created_at', PACK_OFFER_START).limit(500);
+    const counted = [...(data ?? []), ...(apps ?? []).map((a: any) => ({ id: a.id, amount: a.amount_usdc, created_at: a.created_at }))];
     let total = 0;
     let id: string | null = null;
-    for (const p of data ?? []) {
+    for (const p of counted) {
       total += Number(p.amount) || 0;
       if (!id && total >= MIN_PAYMENT_USD) id = String(p.id);
     }
