@@ -19,7 +19,7 @@
   const applyPalette = name => { const p = PALETTES[name] || PALETTES.gold; ({ RED, ORG, YEL, GOLD_L, GOLD_M, GOLD_D, INK, BODY, EDGE, TXT, EXT, BADGE } = p); };
   let THREE_P = null;
   // three.js is served from our own origin (/vendor/ample-three.js, bundled from the app's three): the page's CSP does not allow third-party scripts.
-  const loadThree = () => THREE_P || (THREE_P = import('/vendor/ample-three.js?v=1').then(m => [m.THREE, m, m, m, m, m, m, m, m]));
+  const loadThree = () => THREE_P || (THREE_P = import('/vendor/ample-three.js?v=1').then(m => [m.THREE, m, m, m, m, m, m, m, m]).catch(e => { THREE_P = null; throw e; }));
   const loadSvg = url => fetch(url).then(r => r.text()).then(t => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(t))); })).catch(() => null);
 
   function goldGrad(x, x0, y0, x1, y1) { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, GOLD_D); g.addColorStop(.22, GOLD_M); g.addColorStop(.5, GOLD_L); g.addColorStop(.78, GOLD_M); g.addColorStop(1, GOLD_D); return g; }
@@ -199,7 +199,7 @@
   }
 
   class AmplePack3D extends HTMLElement {
-    static get observedAttributes() { return ['phase', 'card', 'progress', 'theme', 'label', 'sub', 'yaw', 'interactive', 'distance', 'tuning', 'atmosphere', 'hidecard']; }
+    static get observedAttributes() { return ['phase', 'card', 'progress', 'theme', 'label', 'sub', 'yaw', 'interactive', 'distance', 'tuning', 'atmosphere', 'hidecard', 'lite']; }
     constructor() { super(); this._phase = 'idle'; this._card = {}; this._progress = 0; }
     set phase(v) { this.setAttribute('phase', v); } get phase() { return this._phase; }
     set card(v) { this.setAttribute('card', typeof v === 'string' ? v : JSON.stringify(v || {})); }
@@ -214,6 +214,7 @@
       if (n === 'distance') this._distance = parseFloat(v) || 0; // camera distance; smaller = bigger pack (lobby cards use ~6.4)
       if (n === 'sub') this._sub = v || '';
       if (n === 'atmosphere') this._atmosphere = v === 'true';
+      if (n === 'lite') this._lite = v === 'true';
       if (n === 'hidecard') this._hidecard = v === 'true';
       if (n === 'tuning') { try { this._tuning = JSON.parse(v || '{}'); } catch (e) { this._tuning = {}; } }
       if (n === 'card') { try { this._card = JSON.parse(v || '{}'); } catch (e) { this._card = {}; } this._cardDirty = true; this._cardImg = null;
@@ -223,8 +224,10 @@
     connectedCallback() {
       this.style.display = 'block'; this.style.position = 'absolute'; this.style.inset = '0'; this.style.width = '100%'; this.style.height = '100%';
       if (this._started) return; this._started = true;
-      this._init().catch(e => console.warn('ample-pack-3d-v9', e));
+      this._init().catch(e => this._fail(e));
     }
+    // The page listens: it shows its 2D pack instead.
+    _fail(e) { if (this._dead) return; console.warn('ample-pack-3d-v9', e); this._dead = true; this._renderer && this._renderer.domElement.remove(); this.dispatchEvent(new CustomEvent('pack-failed')); }
     disconnectedCallback() { this._dead = true; this._ro && this._ro.disconnect(); this._io && this._io.disconnect(); this._renderer && this._renderer.dispose(); }
     async _init() {
       const [THREE, { OrbitControls }, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, { RGBELoader }] = await loadThree();
@@ -232,7 +235,7 @@
       // Canvas text does not trigger font downloads: load the exact faces the pack art uses, or the first pack on a
       // page can bake a serif fallback into its texture.
       try { await Promise.all(['italic 700 40px "Clash Display"', '700 40px "Clash Display"', '600 40px "Clash Display"', '500 20px "Clash Display"'].map((f) => document.fonts.load(f))); await document.fonts.ready; } catch (e) {}
-      const logo = await loadSvg('/promo/loofta.svg');
+      const logo = null;
       const badge = await loadSvg((PALETTES[this._theme] || PALETTES.gold).BADGE);
       const meta = { label: this._label, sub: this._sub };
       // The palette is module-level state shared by every pack on the page. Apply it after the last await, so the
@@ -241,9 +244,13 @@
       if (this._dead) return;
       const host = this, w0 = () => Math.max(50, host.clientWidth), h0 = () => Math.max(50, host.clientHeight);
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); this._renderer = renderer;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w0(), h0());
+      renderer.setPixelRatio(Math.min(devicePixelRatio, this._lite ? 1.25 : 2)); renderer.setSize(w0(), h0());
       renderer.shadowMap.enabled = false; // no drop shadows: the pack and card float in the light renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
       renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;outline:none'; host.appendChild(renderer.domElement);
+      // A weak GPU can lose the context or refuse a shader without throwing, which leaves only the background.
+      let broken = false;
+      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this._fail(new Error('context lost')); });
+      renderer.debug.onShaderError = () => { broken = true; };
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, w0() / h0(), .1, 100); camera.position.set(0, .4, this._distance || 10.6);
       const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enablePan = false; controls.enableZoom = false; controls.zoomSpeed = .7; { const d0 = this._distance || 10.6; controls.minDistance = d0 * .45; controls.maxDistance = d0 * 1.5; } // wheel / pinch zoom controls.target.set(0, .5, 0);
       this._controls = controls; if (this._interactive === false) controls.enabled = false;
@@ -262,6 +269,7 @@
       const key = new THREE.DirectionalLight(0xfffaf0, 2.6); key.position.set(1.6, 6.2, 2.6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 5;
       Object.assign(key.shadow.camera, { near: 1, far: 16, left: -3.4, right: 3.4, top: 4, bottom: -4 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key);
       const rim = new THREE.DirectionalLight(0xffcf7a, 1.7); rim.position.set(-4.2, 1.8, -3.2); scene.add(rim);
+      if (this._lite) { key.intensity = 1.2; rim.intensity = .8; } // without the studio HDRI the full lights glare
       const glow = new THREE.PointLight(0xFFD98A, 0, 14); glow.position.set(0, .5, 1.4); scene.add(glow);
       const ground = new THREE.Mesh(new THREE.CircleGeometry(10, 64), new THREE.ShadowMaterial({ opacity: .26 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -1.42; ground.receiveShadow = true; scene.add(ground);
       const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -283,7 +291,7 @@
         for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const dx = (h(i + 1, j) - h(i - 1, j)) * 3.2, dy = (h(i, j + 1) - h(i, j - 1)) * 3.2, l = Math.hypot(dx, dy, 1), k = (j * S + i) * 4;
           o.data[k] = (-dx / l * .5 + .5) * 255; o.data[k + 1] = (-dy / l * .5 + .5) * 255; o.data[k + 2] = (1 / l * .5 + .5) * 255; o.data[k + 3] = 255; }
         x.putImageData(o, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.4, 1.4); return t; })();
-      const foil = map => new THREE.MeshPhysicalMaterial({ map, metalness: .22, roughness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: POST ? 1.5 : 1.25, normalMap: crinkleN, normalScale: new THREE.Vector2(.35, .35), iridescence: POST ? .28 : 0, iridescenceIOR: 1.35, iridescenceThicknessRange: [120, 420] });
+      const foil = map => new THREE.MeshPhysicalMaterial({ map, metalness: .22, roughness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: POST ? 1.5 : 1.25, ...(this._lite ? { roughness: .42, clearcoat: .4, clearcoatRoughness: .35, envMapIntensity: .9 } : {}), normalMap: crinkleN, normalScale: new THREE.Vector2(.35, .35), iridescence: POST ? .28 : 0, iridescenceIOR: 1.35, iridescenceThicknessRange: [120, 420] });
       const slice = (f, a, b) => { const h = Math.round(AH * (b - a)), c = cv(AW, h); c.getContext('2d').drawImage(art(f), 0, AH * a, AW, AH * (b - a), 0, 0, AW, h); return tex(c); };
       const rig = new THREE.Group(); rig.position.y = .5; scene.add(rig); const pg = new THREE.Group(); rig.add(pg);
       // a piece of the pack between art rows a..b (0 = top), with the torn edge on its cut side
@@ -542,10 +550,19 @@
         [halo, ring, flash].forEach(m => m.quaternion.copy(camera.quaternion)); beam.visible = false; if (POST) halo.visible = false;
         stepTilt();
         // big stages: no fill light (its reflection read as a light bulb on the glossy card)
-        if (this._visible && !document.hidden) { controls.update(); const gi = glow.intensity; if (POST) glow.intensity = 0; renderFrame([backdrop, plume, ...clouds, parts, seam, beam, halo, ring, flash]); glow.intensity = gi; } requestAnimationFrame(tick);
+        if (this._visible && !document.hidden) { controls.update(); const gi = glow.intensity; if (POST) glow.intensity = 0; renderFrame([backdrop, plume, ...clouds, parts, seam, beam, halo, ring, flash]); glow.intensity = gi;
+          if (!shown) { if (broken || !drewPack()) return this._fail(new Error('pack did not draw')); shown = true; this.dispatchEvent(new CustomEvent('pack-ready')); }
+          else if (broken) return this._fail(new Error('shader'));
+        } requestAnimationFrame(safeTick);
       };
+      // First frame only: the middle of the screen must not be one flat color (that is a background with no pack).
+      let shown = false;
+      const drewPack = () => { const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(4), seen = new Set();
+        for (const fx of [.4, .5, .6]) for (const fy of [.3, .4, .5, .6, .7]) { gl.readPixels(Math.floor(W * fx), Math.floor(H * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); seen.add((px[0] >> 4) + ',' + (px[1] >> 4) + ',' + (px[2] >> 4) + ',' + (px[3] >> 4)); }
+        return seen.size > 1; };
+      const safeTick = () => { try { tick(); } catch (e) { this._fail(e); } };
       this._ro = new ResizeObserver(() => { camera.aspect = w0() / h0(); camera.updateProjectionMatrix(); renderer.setSize(w0(), h0()); if (composer) { composer.setSize(w0(), h0()); occRT.setSize(Math.round(w0() / 2), Math.round(h0() / 2)); } }); this._ro.observe(host);
-      tick();
+      safeTick();
     }
   }
   customElements.define('ample-pack-3d-v9', AmplePack3D);

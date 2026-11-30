@@ -185,24 +185,30 @@ function RipPackInner() {
   const info = <button type="button" onClick={() => setInfoOpen(true)} className="text-lg font-bold text-white underline underline-offset-4" style={shadow}>What is in the pack?</button>;
   const dialog = <AmplePackInfoDialog open={infoOpen} onOpenChange={setInfoOpen} />;
 
-  if (!demo && (!ready || (authenticated && pack.isLoading))) return <div className="fixed inset-0 z-[9999]" style={{ background: BG }} />;
+  // The pack is on screen while sign-in and the pack itself load; a stuck load gets a way out.
+  if (!demo && (!ready || (authenticated && pack.isLoading))) return (
+    <Screen anim="idle" stageKey={stageKey}><Loading /></Screen>
+  );
 
   if (!demo && !authenticated) return (
-    <Screen anim="idle">
+    <Screen anim="idle" stageKey={stageKey}>
       <p className="text-2xl font-extrabold" style={shadow}>Sign in to open your free pack</p>
       <button onClick={() => login()} className={cta}>Sign in</button>
     </Screen>
   );
 
   if (!demo && pack.isError) return (
-    <Screen anim="idle"><p className="text-xl font-bold" style={shadow}>Could not load your pack. Try again in a moment.</p></Screen>
+    <Screen anim="idle" stageKey={stageKey}>
+      <p className="text-xl font-bold" style={shadow}>Could not load your pack. Try again in a moment.</p>
+      <button type="button" onClick={() => void pack.refetch()} className={cta}>Try again</button>
+    </Screen>
   );
 
   // Locked: nothing earned yet (or no campaign running).
   if (!demo && (!pack.data?.eligible || !p)) {
     const done = pack.data?.progressUsd ?? 0, need = pack.data?.requiredUsd ?? 10;
     return (
-      <Screen anim="idle">
+      <Screen anim="idle" stageKey={stageKey}>
         <h1 className="text-3xl font-extrabold" style={shadow}>{pack.data?.reason === "AMPLE_PACK_PREPARING" ? "Payment received" : pack.data?.reason === "AMPLE_PACK_NO_CAMPAIGN" ? "Your $10 is in, your pack is coming" : pack.data?.reason === "AMPLE_PACK_CAMPAIGN_CLOSED" ? "The pack campaign is paused" : pack.data?.reason ? "No pack available right now" : "Pay $10 to unlock your free pack"}</h1>
         {!pack.data?.reason && <p className="text-lg font-semibold" style={shadow}>{PAYMENT_RULE}</p>}
         {pack.data?.reason === "AMPLE_PACK_PREPARING" && <p className="text-lg font-semibold" style={shadow}>Setting up your pack, this can take up to a minute. Stay here, it appears on its own.</p>}
@@ -223,7 +229,7 @@ function RipPackInner() {
     );
   }
 
-  if (!p) return <div className="fixed inset-0 z-[9999]" style={{ background: BG }} />;
+  if (!p) return <Screen anim="idle" stageKey={stageKey}><Loading /></Screen>;
 
   const showStage = !opened || anim === "open";
   const pulled = prizeOf(result);
@@ -260,6 +266,18 @@ function RipPackInner() {
       )}
       {dialog}
     </Screen>
+  );
+}
+
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(t); }, []);
+  return (
+    <>
+      <p className="text-2xl font-extrabold" style={shadow}>{slow ? "This is taking longer than usual" : "Loading your pack..."}</p>
+      {slow && <p className="text-lg font-semibold" style={shadow}>Check your connection. If you opened this inside another app, open it in Safari or Chrome.</p>}
+      {slow && <button type="button" onClick={() => window.location.reload()} className={cta}>Reload</button>}
+    </>
   );
 }
 
