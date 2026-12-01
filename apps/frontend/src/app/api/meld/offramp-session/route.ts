@@ -44,8 +44,9 @@ function requestCountry(request: Request): string {
 async function payoutCurrencies(country: string, headers: Record<string, string>): Promise<string[]> {
   let local: string | undefined;
   try {
-    const res = await fetch(`${MELD_API_BASE}/service-providers/properties/defaults/by-country?countries=${country}`, { headers, cache: "no-store" });
-    if (res.ok) local = ((await res.json()) as { defaultCurrencyCode?: string }[])[0]?.defaultCurrencyCode;
+    // Meld has no CRYPTO_OFFRAMP defaults configured (404 for every country, checked 2026-11-29); the on-ramp default is the country's currency.
+    const res = await fetch(`${MELD_API_BASE}/network-partner/defaults/${country}/CRYPTO_ONRAMP`, { headers, cache: "no-store" });
+    if (res.ok) local = ((await res.json()) as { currencyCode?: string } | null)?.currencyCode; // null when the country has no default
   } catch { /* fall back to dollars and euros */ }
   return [...new Set([local, "USD", "EUR"].filter((c): c is string => !!c))];
 }

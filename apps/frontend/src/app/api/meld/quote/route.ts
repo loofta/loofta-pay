@@ -129,8 +129,9 @@ export async function POST(request: Request) {
   try {
     let currencies = ["USD"];
     if (side === "sell") {
-      const defaults = await meld<{ defaultCurrencyCode?: string }[]>(`/service-providers/properties/defaults/by-country?countries=${country}`);
-      const local = defaults.data?.[0]?.defaultCurrencyCode ?? (EURO_FALLBACK.has(country) ? "EUR" : undefined);
+      // Meld has no CRYPTO_OFFRAMP defaults configured (404 for every country, checked 2026-11-29); the on-ramp default is the country's currency.
+      const defaults = await meld<{ currencyCode?: string }>(`/network-partner/defaults/${country}/CRYPTO_ONRAMP`); // data is null when the country has no default
+      const local = (defaults.ok ? defaults.data?.currencyCode : undefined) ?? (EURO_FALLBACK.has(country) ? "EUR" : undefined);
       currencies = [...new Set([local, "USD", "EUR"].filter((c): c is string => !!c))];
     }
 
