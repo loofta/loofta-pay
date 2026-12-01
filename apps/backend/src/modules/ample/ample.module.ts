@@ -17,5 +17,6 @@ import { AmplePackService } from './ample-pack.service';
   imports: [UsersModule, ClaimsModule, LotteryModule, SendPaymentModule, IntentsModule],
   controllers: [AmpleController, AmpleAdminController, AmpleEvmController],
   providers: [AmpleService, AmplePackService, AmpleEvmService, AmpleFundService, AmpleCompanionService],
+  exports: [AmpleEvmService],
 })
 export class AmpleModule {}

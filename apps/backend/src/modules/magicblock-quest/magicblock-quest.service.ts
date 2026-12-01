@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
 import { Injectable, Logger, ConflictException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
+import { AmpleEvmService } from '@/modules/ample/ample-evm.service';
 import { SupabaseService } from '@/database/supabase.service';
 
 const PUSH_URL = 'https://quests.magicblock.app/api/validators/push';
@@ -11,7 +13,11 @@ const RESET_TIMEZONE = 'Europe/Paris'; // CET/CEST
 const RETRY_COOLDOWN_MS = 15_000;
 const WEEKDAY_INDEX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
-export type MagicblockQuestType = 'private_payment';
+export type MagicblockQuestType = 'private_payment' | 'private_earn_deposit';
+
+/** A private Earn deposit must sit this long before it counts (the person is earning yield on it meanwhile). */
+const EARN_HOLD_DAYS = 7;
+const EARN_HOLD_MS = EARN_HOLD_DAYS * 24 * 60 * 60 * 1000;
 
 export interface MagicblockQuestStatusItem {
   questType: MagicblockQuestType;
@@ -93,13 +99,14 @@ export class MagicblockQuestService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly config: ConfigService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   // Hardcoded, not env vars — these are fixed MagicBlock questline IDs, not secrets or
   // per-environment config, and env drift between local/Railway already caused this to silently
   // no-op in production once today (2026-07-24).
   private questId(type: MagicblockQuestType): number {
-    return 44;
+    return type === 'private_earn_deposit' ? 212 : 44;
   }
 
   async getWallet(userId: string): Promise<string | null> {
@@ -164,6 +171,70 @@ export class MagicblockQuestService {
         this.logger.warn(`backfill private_payment ${(p as { id: string }).id} failed: ${(e as Error)?.message ?? e}`),
       );
     }
+
+    for (const id of await this.qualifyingEarnDepositIds(userId)) {
+      await this.pushForAction({ userId, questType: 'private_earn_deposit', sourceId: id }).catch((e) =>
+        this.logger.warn(`backfill private_earn_deposit ${id} failed: ${(e as Error)?.message ?? e}`),
+      );
+    }
+  }
+
+  /**
+   * Private Earn deposits that count for the quest: a completed private add (NEAR Confidential
+   * Intents) that has been in Earn for at least EARN_HOLD_DAYS, was not (even partly) pulled
+   * out through Loofta since, and is still covered by the person's live Earn balance at Ample. There is no purchase-time hook for this quest since nothing qualifies on the day;
+   * backfillQuestsForWallet (page load + the 8-hourly cron) picks each deposit up once it is old
+   * enough. The deposit may have been funded through the person's EVM Earn account, but the push
+   * always goes to their connected Solana wallet (pushForAction uses magicblock_wallets).
+   */
+  private async qualifyingEarnDepositIds(userId: string): Promise<string[]> {
+    const db = this.supabase.getClient();
+    const cutoff = new Date(Date.now() - EARN_HOLD_MS).toISOString();
+    const { data: deposits } = await db
+      .from('ample_fund_orders')
+      .select('id, updated_at, out_units')
+      .eq('user_id', userId)
+      .eq('kind', 'fund')
+      .eq('status', 'DONE')
+      .eq('quote->>private', 'true')
+      .lte('updated_at', cutoff);
+    if (!deposits?.length) return [];
+
+    // Any withdrawal that was started and did not fail resets the hold for deposits made before it.
+    const { data: withdrawals } = await db
+      .from('ample_fund_orders')
+      .select('created_at')
+      .eq('user_id', userId)
+      .eq('kind', 'withdraw')
+      .neq('status', 'FAILED');
+    const withdrawTimes = (withdrawals ?? []).map((w: any) => new Date(w.created_at).getTime());
+
+    const untouched = (deposits as { id: string; updated_at: string; out_units: string }[])
+      .filter((d) => !withdrawTimes.some((t) => t > new Date(d.updated_at).getTime()))
+      .sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+    if (!untouched.length) return [];
+
+    // Live check: Ample must still show this money in their Earn position. Deposits are counted oldest first against
+    // the current balance, so one $10 balance can never validate two $10 deposits. If the balance cannot be read, nothing
+    // is pushed this round (the next page load / 8-hourly sweep tries again) rather than guessing.
+    let held: bigint;
+    try {
+      // Resolved lazily: AmpleModule already depends on this module through ClaimsModule, so a direct import would be circular.
+      const evm = this.moduleRef.get(AmpleEvmService, { strict: false });
+      held = await evm.heldUsdMicro(userId);
+    } catch (e) {
+      this.logger.warn(`earn balance check failed for ${userId}: ${(e as Error)?.message ?? e}`);
+      return [];
+    }
+    const out: string[] = [];
+    let counted = 0n;
+    for (const d of untouched) {
+      counted += BigInt(d.out_units ?? '0');
+      // 1% slack for rounding in Ample's dollar value.
+      if (held * 100n >= counted * 99n) out.push(d.id);
+      else break;
+    }
+    return out;
   }
 
   /** Completion counts/status are scoped to the current quest week — they reset every Friday 10:00 CET/CEST. */
@@ -182,7 +253,7 @@ export class MagicblockQuestService {
         .order('pushed_at', { ascending: false }),
     ]);
 
-    const types: MagicblockQuestType[] = ['private_payment'];
+    const types: MagicblockQuestType[] = ['private_payment', 'private_earn_deposit'];
     const quests: MagicblockQuestStatusItem[] = types.map((questType) => {
       const forType = (rows ?? []).filter((r: any) => r.quest_type === questType);
       const successRows = forType.filter((r: any) => r.success);
@@ -250,8 +321,12 @@ export class MagicblockQuestService {
    * on push, then alreadyCompleted:false two days later with no new purchase in between).
    */
   async revalidateQuest(userId: string, questType: MagicblockQuestType): Promise<{ pushed: boolean; response: unknown }> {
-    if (questType !== 'private_payment') {
+    if (questType !== 'private_payment' && questType !== 'private_earn_deposit') {
       throw new BadRequestException('Invalid questType');
+    }
+    // The Earn quest only re-pushes for someone who really has a private deposit past the hold.
+    if (questType === 'private_earn_deposit' && !(await this.qualifyingEarnDepositIds(userId)).length) {
+      throw new BadRequestException(`Keep a private Earn deposit for ${EARN_HOLD_DAYS} days first`);
     }
 
     const wallet = await this.getWallet(userId);

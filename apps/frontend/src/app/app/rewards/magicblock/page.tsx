@@ -13,7 +13,7 @@ const BACKEND_URL = clientApiBase();
 const ACCENT = "#f97316"; // Loofta primary brand orange (--primary in globals.css)
 const MAGICBLOCK_PROJECT_URL = "https://quests.magicblock.app/projects/loofta-pay";
 
-type MagicblockQuestType = "private_payment";
+type MagicblockQuestType = "private_payment" | "private_earn_deposit";
 
 interface MagicblockQuestStatusItem {
   questType: MagicblockQuestType;
@@ -36,6 +36,13 @@ const QUEST_COPY: Record<MagicblockQuestType, { title: string; description: stri
     icon: "🔒",
     ctaLabel: "Send a private payment",
     ctaHref: "/",
+  },
+  private_earn_deposit: {
+    title: "Earn privately for 7 days",
+    description: "Add to Earn privately and keep it there for at least 7 days while it earns yield.",
+    icon: "🌱",
+    ctaLabel: "Add to Earn privately",
+    ctaHref: "/app/stake",
   },
 };
 

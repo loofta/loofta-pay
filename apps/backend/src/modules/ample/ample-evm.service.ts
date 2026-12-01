@@ -145,6 +145,13 @@ export class AmpleEvmService {
     return { tickets, balances: positions, streak, boosts, claimable: claimList };
   }
 
+  /** What this person currently holds in the Earn pool, in USDC micro-units (Ample's own dollar value of their deposits). */
+  async heldUsdMicro(userId: string): Promise<bigint> {
+    const balances: any = await this.ample.request('GET', '/me/balances', this.session(userId));
+    const rows: any[] = (Array.isArray(balances) ? balances : balances?.data ?? []).filter((b: any) => String(b?.network ?? '').toUpperCase() === NETWORK);
+    return rows.reduce((a, b) => a + BigInt(Math.round((Number(b?.depositsUsd) || 0) * 1e6)), 0n);
+  }
+
   private requireAmount(amount: string): bigint {
     let n = 0n;
     try { n = BigInt(amount); } catch { /* not a number */ }
