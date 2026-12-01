@@ -55,24 +55,32 @@ export class AmplePackService {
     return { id, totalUsd: total };
   }
 
-  private closedCache = { at: 0, closed: false };
+  private closedCache: { at: number; closed: boolean; campaign: string | null } = { at: 0, closed: false, campaign: null };
 
   /**
    * Ample has no "is the campaign open" call, only the state carried on an issued pack. Read it from the newest pack among our most
    * recently linked users (cached 5 minutes), so nobody is asked to pay $10 for a pack that cannot be opened. Unknown counts as open.
    */
   private async campaignClosed(): Promise<boolean> {
-    if (Date.now() - this.closedCache.at < 5 * 60_000) return this.closedCache.closed;
+    return (await this.liveCampaign()).closed;
+  }
+
+  /** The campaign Ample is issuing packs from now (the newest pack's campaign) and whether it is closed. Cached 5 minutes. */
+  private async liveCampaign(): Promise<{ closed: boolean; campaign: string | null }> {
+    if (Date.now() - this.closedCache.at < 5 * 60_000) return this.closedCache;
     this.closedCache.at = Date.now(); // one probe at a time, others use the last answer
     try {
       const { data } = await this.supabase.getClient().from('ample_companions').select('user_id').order('created_at', { ascending: false }).limit(8);
       const lists = await Promise.all((data ?? []).map((r: any) => this.ownPacks(String(r.user_id)).catch(() => [] as any[])));
       const newest = lists.flat().sort((a, b) => String(b.issuedAt ?? b.createdAt ?? '').localeCompare(String(a.issuedAt ?? a.createdAt ?? '')))[0];
-      if (newest) this.closedCache.closed = String(newest.lineup?.state ?? '') === 'CLOSED';
+      if (newest) {
+        this.closedCache.closed = String(newest.lineup?.state ?? '') === 'CLOSED';
+        this.closedCache.campaign = newest.campaign ? String(newest.campaign) : null;
+      }
     } catch (e: any) {
       this.logger.warn(`campaign state probe failed: ${e?.message ?? e}`);
     }
-    return this.closedCache.closed;
+    return this.closedCache;
   }
 
   /**
@@ -144,9 +152,7 @@ export class AmplePackService {
         this.setUp(userId);
         return { eligible: false, pack: null, reason: 'AMPLE_PACK_PREPARING', progressUsd: MIN_PAYMENT_USD, requiredUsd: MIN_PAYMENT_USD };
       }
-      // One pack per user: the first one they were ever given is theirs. Only someone with none is issued one, under a reference
-      // that is fixed per user, so asking twice can never create a second.
-      const issued = own.length ? own[own.length - 1] : await this.issue(userId, this.reference(userId));
+      const issued = await this.pickPack(userId, own);
       const id = String(issued?.id ?? '');
       const detail = id ? await this.ample.request('GET', `/me/packs/${encodeURIComponent(id)}`, this.read(userId)).catch(() => issued) : issued;
       const pack = this.normalize(detail ?? issued);
@@ -159,6 +165,35 @@ export class AmplePackService {
       this.logger.warn(`pack lookup failed for ${userId}: ${e?.message ?? e}`);
       throw e;
     }
+  }
+
+  /** When issuing a pack for the live campaign last failed for a user, so it is not retried on every poll. */
+  private readonly reissueFailed = new Map<string, number>();
+
+  /**
+   * One pack per user per campaign. Someone with none is issued one under a fixed reference, so asking twice can never create a
+   * second. A pack from an earlier or test campaign does not stand in for the live one: if they hold only those, and the live
+   * campaign is open, they get their own pack in it, under a reference that names the campaign (so, again, only ever one).
+   */
+  private async pickPack(userId: string, own: any[]): Promise<any> {
+    const oldest = (l: any[]) => l[l.length - 1]; // Ample lists newest first
+    if (!own.length) return this.issue(userId, this.reference(userId));
+    const live = await this.liveCampaign();
+    const inLive = live.campaign ? own.filter((x) => String(x.campaign) === live.campaign) : [];
+    if (inLive.length) return oldest(inLive);
+    if (live.campaign && !live.closed) {
+      const failedAt = this.reissueFailed.get(userId);
+      if (!failedAt || Date.now() - failedAt > 60_000) {
+        try {
+          return await this.issue(userId, `${this.reference(userId)}-${live.campaign.replace(/[^A-Za-z0-9]/g, '-')}`);
+        } catch (e: any) {
+          this.reissueFailed.set(userId, Date.now());
+          this.logger.warn(`no pack in ${live.campaign} for ${userId}: ${e?.getResponse?.()?.code ?? e?.message ?? e}`);
+          await this.recordError(`none:${userId}`, userId, e);
+        }
+      }
+    }
+    return oldest(own);
   }
 
   private reference(userId: string) { return `loofta-${userId.replace(/[^A-Za-z0-9]/g, '-')}`; }
