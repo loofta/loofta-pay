@@ -46,7 +46,7 @@ export function ReviewStatus({ org }: { org: Org }) {
       </div>
       <div>
         <h2 className="m-0 mb-4 text-[24px] font-bold tracking-[-0.025em] text-[#1D1D1F]">While you wait: how it works</h2>
-        <GuideContent />
+        <GuideContent orgId={org.org_id} />
       </div>
     </div>
   );

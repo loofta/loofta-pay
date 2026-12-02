@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CashOutPreview } from "./CashOutPreview";
 import { Btn, Notice, PageHeader, StatCard } from "./ui";
 import { usd, usePartnerApi } from "./usePartnerApi";
 import type { Counts, NavKey } from "./PartnerShell";
@@ -22,23 +23,16 @@ export function OverviewTab({ orgId, treasury, counts, go }: { orgId: string; tr
   const hasWallet = !!treasury.state && treasury.state.created;
   const [data, setData] = useState<Overview | null>(null);
   const [feeWallet, setFeeWallet] = useState<string | null | undefined>(undefined);
-  const [look, setLook] = useState<{ name?: string; fee_fixed_usd?: number | string; fee_percent_bps?: number | string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const link = `https://pay.loofta.com/withdraw?orgId=${encodeURIComponent(orgId)}`;
-  // The sample page takes your name and fee from the link, so you see what a recipient sees, with a $400 payout.
-  const demoParams = new URLSearchParams({ orgId: "demo", prize: "400" });
-  if (look?.name) demoParams.set("name", look.name);
-  if (look?.fee_fixed_usd !== undefined) demoParams.set("fee", String(Number(look.fee_fixed_usd)));
-  if (look?.fee_percent_bps !== undefined) demoParams.set("pct", String(Number(look.fee_percent_bps) / 100));
-  const demoLink = `https://pay.loofta.com/withdraw?${demoParams.toString()}`;
   const month = new Date().toLocaleString("en-US", { month: "long" });
 
   useEffect(() => {
     const base = `partners/${encodeURIComponent(orgId)}`;
     call<Overview>(`${base}/overview`).then(setData).catch((e: Error) => setError(e.message));
-    call<{ fee_wallet: string | null; name?: string; fee_fixed_usd?: number | string; fee_percent_bps?: number | string }>(base)
-      .then((s) => { setFeeWallet(s.fee_wallet); setLook(s); })
+    call<{ fee_wallet: string | null }>(base)
+      .then((s) => setFeeWallet(s.fee_wallet))
       .catch(() => setFeeWallet(null));
   }, [call, orgId]);
 
@@ -147,14 +141,10 @@ export function OverviewTab({ orgId, treasury, counts, go }: { orgId: string; tr
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <a href={demoLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-full bg-[#F2F2F4] px-5 py-[11px] text-[14px] font-medium text-[#1D1D1F] transition hover:bg-[#E8E8ED]">
-            Preview with a sample payout
-          </a>
-          <a href={link} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-[#E8461A] hover:underline">
-            Open your live page
-          </a>
-        </div>
+        <a href={link} target="_blank" rel="noopener noreferrer" className="self-start text-[14px] font-semibold text-[#E8461A] hover:underline">
+          Open your live page
+        </a>
+        <CashOutPreview orgId={orgId} />
       </section>
     </div>
   );

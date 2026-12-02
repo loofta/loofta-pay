@@ -477,7 +477,7 @@ export function Tutorial() {
       <div className="t-top">
         <a href="/partner" aria-label="Loofta partners" style={{ padding: 0 }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/loofta.svg" alt="Loofta" style={{ height: 26, width: "auto", display: "block" }} /></a>
         <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <a href={WITHDRAW_DEMO_HREF}>Example store</a>
+          <a href={WITHDRAW_DEMO_HREF} target="_blank" rel="noopener noreferrer">Try cash out</a>
           <a className="pill" href={PORTAL_HREF}>Try it live</a>
         </span>
       </div>
@@ -507,6 +507,11 @@ export function Tutorial() {
                   <div className="t-eyebrow" style={{ color: c.accent }}>{s.tag}</div>
                   <h2 className="t-h">{s.h}</h2>
                   <p className="t-p">{s.p}</p>
+                  {s.tag.endsWith("Withdraw") && (
+                    <div className="t-row" style={{ justifyContent: "flex-start", marginTop: 22 }}>
+                      <a href={WITHDRAW_DEMO_HREF} target="_blank" rel="noopener noreferrer" className="t-btn accent">Open the withdraw page</a>
+                    </div>
+                  )}
                 </div>
                 {s.scene(c)}
               </>

@@ -97,56 +97,6 @@
 .stats3 b { display: block; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .stats3 span { color: #86868b; font-size: 15px; }
 
-/* The real Loofta withdraw page, reproduced: same colors, radii, fonts and copy as pay.loofta.com/withdraw. */
-.wdp { background: #0f0f12; color: #f2efe8; border-radius: 22px; padding: 28px 16px 20px; font-family: var(--font-tt-sans), Manrope, sans-serif; text-align: left; line-height: 1.5; }
-.wdp * { box-sizing: border-box; }
-.wdp .sora { font-family: var(--font-tt-sora), Sora, sans-serif; }
-.wdp .card { background: #141418; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 28px; padding: 20px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); max-width: 480px; margin: 0 auto; }
-.wdp .hd { display: flex; align-items: center; gap: 12px; }
-.wdp .hd p { margin: 0; font-weight: 700; font-size: 16px; color: #fff; }
-.wdp .who { margin-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0e0e12; border-radius: 16px; padding: 12px 16px; }
-.wdp .who small { display: block; font-size: 14px; color: #8a8893; }
-.wdp .who b { font-size: 16px; font-weight: 600; color: #fff; }
-.wdp .who span { font-size: 14px; color: #8a8893; }
-.wdp .amt { margin: 24px 0 0; font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -0.025em; color: #fff; }
-.wdp .avail { margin: 6px 0 0; font-size: 14px; color: #8a8893; }
-.wdp .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #0e0e12; border-radius: 999px; padding: 4px; margin-top: 24px; }
-.wdp .tabs span { text-align: center; padding: 8px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #8a8893; }
-.wdp .tabs span.on { background: #2a2a32; color: #fff; }
-.wdp .lab { margin: 12px 0 0; font-size: 14px; font-weight: 600; letter-spacing: 0.14em; color: #8a8893; }
-.wdp .rows { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
-.wdp .mrow { display: flex; align-items: center; gap: 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.07); background: #1a1a20; padding: 14px; transition: border-color 0.4s, transform 0.4s; }
-.wdp .mrow.hot { border-color: rgba(255, 255, 255, 0.28); transform: scale(1.015); }
-.wdp .ic { display: flex; flex: none; }
-.wdp .ic span { width: 36px; height: 36px; border-radius: 12px; border: 2px solid #1a1a20; display: grid; place-items: center; overflow: hidden; }
-.wdp .ic span + span { margin-left: -10px; }
-.wdp .ic img { width: 20px; height: 20px; object-fit: contain; }
-.wdp .mrow .t { flex: 1; min-width: 0; }
-.wdp .mrow .t b { font-size: 16px; font-weight: 700; color: #fff; }
-.wdp .mrow .t em { font-style: normal; margin-left: 8px; font-size: 14px; font-weight: 600; background: rgba(16, 185, 129, 0.15); color: #34d399; border-radius: 999px; padding: 2px 8px; }
-.wdp .mrow .t small { display: block; font-size: 14px; color: #8a8893; }
-.wdp .mrow .arr { color: #8a8893; }
-.wdp .back { margin: 24px 0 16px; font-size: 14px; font-weight: 600; color: #c8c6d0; }
-.wdp .flab { font-size: 14px; font-weight: 600; color: #8a8893; display: block; margin-bottom: 8px; }
-.wdp .inp { border: 1px solid rgba(255, 255, 255, 0.1); background: #0e0e12; border-radius: 16px; padding: 12px 16px; font-size: 16px; color: #fff; min-height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wdp .inp.f { border-color: rgba(255, 122, 42, 0.6); }
-.wdp .note { font-size: 14px; color: #8a8893; margin: 8px 0 0; }
-.wdp .sum { margin-top: 20px; background: #0e0e12; border-radius: 16px; padding: 0 16px; }
-.wdp .sum div { display: flex; justify-content: space-between; padding: 12px 0; font-size: 16px; }
-.wdp .sum div + div { border-top: 1px solid rgba(255, 255, 255, 0.1); font-weight: 600; color: #fff; }
-.wdp .sum span:first-child { color: #8a8893; }
-.wdp .sum div + div span:first-child { color: #fff; }
-.wdp .go { margin-top: 20px; height: 44px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; color: #fff; background: linear-gradient(to right, #eab308, #ff0f00); box-shadow: 0 20px 60px -15px rgba(255, 15, 0, 0.35); }
-.wdp .sent { margin: 16px 0 0; font-size: 16px; color: #f2efe8; }
-.wdp .pow { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 22px; font-size: 14px; color: #6e6c78; }
-.wdp .pow img { height: 18px; width: auto; opacity: 0.8; }
-.wdp .hist { margin-top: 24px; }
-.wdp .hist ul { list-style: none; margin: 12px 0 0; padding: 0 16px; background: #0e0e12; border-radius: 16px; }
-.wdp .hist li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; }
-.wdp .hist li + li { border-top: 1px solid rgba(255, 255, 255, 0.1); }
-.wdp .hist li b { font-size: 16px; font-weight: 600; color: #fff; display: block; }
-.wdp .hist li small { font-size: 14px; color: #8a8893; }
-
 .t-top a.pill { background: #fff; border: 1px solid rgba(0, 0, 0, 0.08); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); padding: 9px 16px; color: #1d1d1f; }
 .t-top a.pill:hover { background: #f2f2f4; }
 .stats3 { margin-top: 0; }
@@ -173,24 +123,6 @@
   .t-top a.pill { padding: 8px 14px; }
 }
 @media (max-width: 700px) { .t-eyebrow { margin-bottom: 10px; } .center .t-h { font-size: clamp(38px, 11vw, 52px); } }
-
-/* light theme for the reproduced withdraw page */
-.wdp { background: #fff; color: #1d1d1f; }
-.wdp .card { background: #fff; border-color: rgba(0, 0, 0, 0.08); box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.15); }
-.wdp .hd p, .wdp .who b, .wdp .amt, .wdp .mrow .t b, .wdp .sum div + div, .wdp .sum div + div span:first-child, .wdp .hist li b, .wdp .go { color: #1d1d1f; }
-.wdp .go { color: #fff; }
-.wdp .who, .wdp .tabs, .wdp .sum, .wdp .hist ul, .wdp .inp { background: #f5f5f7; }
-.wdp .inp { border-color: rgba(0, 0, 0, 0.08); color: #1d1d1f; }
-.wdp .tabs span.on { background: #fff; color: #1d1d1f; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-.wdp .mrow { background: #fff; border-color: rgba(0, 0, 0, 0.08); }
-.wdp .mrow.hot { border-color: rgba(0, 0, 0, 0.35); }
-.wdp .ic span { border-color: #fff; }
-.wdp .who small, .wdp .who span, .wdp .avail, .wdp .tabs span, .wdp .lab, .wdp .mrow .t small, .wdp .mrow .arr, .wdp .flab, .wdp .note, .wdp .sum span:first-child, .wdp .hist li small { color: #6e6e73; }
-.wdp .back, .wdp .sent { color: #3a3a3c; }
-.wdp .sum div + div, .wdp .hist li + li { border-top-color: rgba(0, 0, 0, 0.08); }
-.wdp .mrow .t em { color: #1a9d5b; }
-.wdp .pow { color: #86868b; }
-.wdp .pow img { filter: invert(1); }
 
 /* intro stat pills, just under the subtitle */
 .t-pills { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }

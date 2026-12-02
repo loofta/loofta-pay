@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { JetBrains_Mono, Manrope } from "next/font/google";
 import { LooftaPayLogoLink } from "@/components/layout/LooftaPayLogoLink";
 import { UserMenu } from "@/components/UserMenu";
+import { cashOutDemoLink } from "./CashOutPreview";
 import { Avatar } from "./ui";
 import { usd, type PartnerRole } from "./usePartnerApi";
 
@@ -176,6 +177,9 @@ export function PartnerShell({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-5">
+          <a href={cashOutDemoLink({ name: current?.name })} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-[#E8461A] hover:underline">
+            Cash-out demo
+          </a>
           <a href="https://t.me/looftaxyz" target="_blank" rel="noopener noreferrer" className="hidden text-[14px] text-[#6E6E73] transition hover:text-[#1D1D1F] sm:inline">
             Support
           </a>

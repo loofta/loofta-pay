@@ -251,7 +251,7 @@ function PartnerContent() {
             {tab === "team" && <TeamTab orgId={current.org_id} myRole={current.role} myUserId={userId} />}
             {tab === "developers" && <DevelopersTab orgId={current.org_id} myRole={current.role} />}
             {tab === "settings" && <SettingsTab orgId={current.org_id} />}
-            {tab === "guide" && <GuideTab />}
+            {tab === "guide" && <GuideTab orgId={current.org_id} />}
           </>
           )
         )

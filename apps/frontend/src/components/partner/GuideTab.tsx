@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { CashOutPreview } from "./CashOutPreview";
 import { Card, PageHeader } from "./ui";
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
@@ -20,7 +21,7 @@ function Para({ children }: { children: ReactNode }) {
 }
 
 /** What the partner product is and how money moves through it, in plain words. Shown in the portal and while an application is reviewed. */
-export function GuideContent() {
+export function GuideContent({ orgId }: { orgId?: string }) {
   return (
     <div className="flex flex-col gap-5">
       <Card title="What this is">
@@ -44,6 +45,10 @@ export function GuideContent() {
         </ol>
       </Card>
 
+      <Card title="How a recipient cashes out">
+        <CashOutPreview orgId={orgId} />
+      </Card>
+
       <Card title="Fees">
         <Para>There are two fees. On the withdraw page they are listed separately, except for Private P2P, where the person only sees the amount they receive. Loofta takes $0.05 plus 0.3% on every cash out, whichever way the person takes the money. Private P2P cash-outs start at $10. You can add your own fee on top, a flat amount, a percentage, or both. Your fee can never be more than a quarter of what the person withdraws.</Para>
         <Para>Your fee is paid to the fee wallet you choose. Changing that wallet takes 24 hours to apply, so a stolen login cannot redirect your earnings at once. You can also switch off any cash out route you do not want to offer.</Para>
@@ -65,11 +70,11 @@ export function GuideContent() {
   );
 }
 
-export function GuideTab() {
+export function GuideTab({ orgId }: { orgId?: string }) {
   return (
     <div>
       <PageHeader title="How it works" blurb="From applying to paying people, in plain words." />
-      <GuideContent />
+      <GuideContent orgId={orgId} />
     </div>
   );
 }
