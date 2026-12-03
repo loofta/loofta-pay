@@ -6,11 +6,10 @@ export const MAINNET_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
 /**
- * Alchemy HTTP RPC for the given runtime networkMode, if configured.
- * `NEXT_PUBLIC_SOLANA_RPC_URL` / `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` hold the Alchemy URL —
- * see memory/project_alchemy_rpc_fallback.md for why Alchemy is primary and Helius is the fallback.
+ * Configured HTTP RPC for the given runtime networkMode, if configured.
+ * `NEXT_PUBLIC_SOLANA_RPC_URL` / `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` hold the primary RPC URL.
  */
-function getAlchemyRpcForMode(mode: NetworkMode): string | null {
+function getConfiguredRpcForMode(mode: NetworkMode): string | null {
   const url = (mode === "mainnet"
     ? process.env.NEXT_PUBLIC_SOLANA_RPC_URL
     : process.env.NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL
@@ -26,23 +25,23 @@ function getHeliusRpcForMode(mode: NetworkMode): string | null {
     : `https://devnet.helius-rpc.com/?api-key=${key}`;
 }
 
-/** Primary HTTP RPC for the given runtime networkMode: Alchemy first, then Helius, then public. */
+/** Primary HTTP RPC for the given runtime networkMode: configured URL first, then Helius, then public. */
 export function getRpcForMode(mode: NetworkMode): string {
   return (
-    getAlchemyRpcForMode(mode) ||
+    getConfiguredRpcForMode(mode) ||
     getHeliusRpcForMode(mode) ||
     (mode === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com")
   );
 }
 
 /**
- * Secondary provider for the given networkMode — whichever of Alchemy/Helius isn't primary.
+ * Secondary provider for the given networkMode — Helius, when a configured URL is primary.
  * Pass as `fallbackConnection` to `waitForSignatureConfirmation` so a signature that one
  * provider hasn't indexed yet gets a second, independent lookup instead of just timing out.
  * Returns null if only one provider is configured (nothing to fall back to).
  */
 export function getRpcFallbackForMode(mode: NetworkMode): string | null {
-  const primary = getAlchemyRpcForMode(mode);
+  const primary = getConfiguredRpcForMode(mode);
   if (primary) return getHeliusRpcForMode(mode);
   return null;
 }

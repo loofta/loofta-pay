@@ -1,4 +1,5 @@
 'use client'
+import { fetchSolPrice } from "@/hooks/useSolPrice";
 import { clientApiBase } from "@/services/api/client";
 import { track, trackOnce, usdBucket } from "@/lib/analytics";
 
@@ -2020,13 +2021,7 @@ export function ClaimPayView({
 
   const solPriceQuery = useQuery({
     queryKey: ["sol-price"],
-    queryFn: async (): Promise<number> => {
-      const rpcUrl = process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "";
-      const apiKey = rpcUrl.split("/").pop() ?? "";
-      const r = await fetch(`https://api.g.alchemy.com/prices/v1/${apiKey}/tokens/by-symbol?symbols=SOL`);
-      const json = await r.json();
-      return parseFloat(json?.data?.[0]?.prices?.find((p: { currency: string }) => p.currency === "usd")?.value ?? "0");
-    },
+    queryFn: fetchSolPrice,
     staleTime: 60_000,
     refetchInterval: 60_000,
   });

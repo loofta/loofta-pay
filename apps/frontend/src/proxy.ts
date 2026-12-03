@@ -58,10 +58,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/", "https://pay.loofta.com"));
   }
 
-  // The trade app is an app page (/app/trade, served as /trade on the app domain). On the marketing domain there is no
-  // such page, so send people to the app host instead of a 404.
-  if (!isAppDomain && !isLocalhost && (pathname === "/trade" || pathname.startsWith("/trade/"))) {
-    return NextResponse.redirect(new URL(`${pathname}${request.nextUrl.search}`, "https://pay.loofta.com"));
+  // Trade is switched off: old links go to the app home.
+  if (/^(\/app)?\/trade(\/|$)/.test(pathname)) {
+    if (isAppDomain) return NextResponse.redirect(new URL("/", request.url));
+    if (isLocalhost) return NextResponse.redirect(new URL("/app", request.url));
+    return NextResponse.redirect(new URL("/", "https://pay.loofta.com"));
   }
 
   // Same for /stake: it lives on the app host only.

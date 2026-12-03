@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
-/** Live SOL/USD price via Alchemy. */
+export async function fetchSolPrice(): Promise<number> {
+  const r = await fetch("/api/sol-price");
+  if (!r.ok) throw new Error("SOL price unavailable");
+  return Number((await r.json()).price) || 0;
+}
+
+/** Live SOL/USD price. */
 export function useSolPrice(): number {
   return useSolPriceOrNull() ?? 150;
 }
@@ -14,13 +20,7 @@ export function useSolPrice(): number {
 export function useSolPriceOrNull(): number | null {
   const { data } = useQuery({
     queryKey: ["sol-price"],
-    queryFn: async (): Promise<number> => {
-      const rpcUrl = process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "";
-      const apiKey = rpcUrl.split("/").pop() ?? "";
-      const r = await fetch(`https://api.g.alchemy.com/prices/v1/${apiKey}/tokens/by-symbol?symbols=SOL`);
-      const json = await r.json();
-      return parseFloat(json?.data?.[0]?.prices?.find((p: { currency: string }) => p.currency === "usd")?.value ?? "0");
-    },
+    queryFn: fetchSolPrice,
     staleTime: 60_000,
     refetchInterval: 60_000,
   });
