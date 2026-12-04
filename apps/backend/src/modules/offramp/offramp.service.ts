@@ -13,6 +13,7 @@ import { CreateOfframpDto } from './dto/create-offramp.dto';
 import { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
 import { createTransferCheckedInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { cashoutFeeAtomic, cashoutLooftaFeeAtomic, FAST_RATE_PERCENT } from '@/common/offramp-fee';
+import { normalizePeerPayee } from '@/common/peer-cashout';
 
 const SOLANA_USDC_MINT_MAINNET = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const BASE_USDC: Address = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -145,7 +146,7 @@ export class OfframpService {
     const row = {
       user_id: userId,
       platform: args.platform,
-      platform_identifier: args.identifier,
+      platform_identifier: normalizePeerPayee(args.platform, args.identifier),
       currency: args.currency.toUpperCase(),
       amount_usdc: args.amountUsdc,
       user_solana_address: args.userSolanaAddress,
@@ -245,7 +246,7 @@ export class OfframpService {
     const row = {
       user_id:                      userId,
       platform:                     dto.platform,
-      platform_identifier:          dto.identifier,
+      platform_identifier:          normalizePeerPayee(dto.platform, dto.identifier),
       currency:                     dto.currency.toUpperCase(),
       amount_usdc:                  Number(grossUnits) / 1_000_000,
       user_solana_address:          dto.solanaAddress,

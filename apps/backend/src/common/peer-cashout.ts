@@ -11,6 +11,11 @@ const PEER_REFERRAL_CODE = '9H9O8L';
 /** Above this, a buyer may take a slice no smaller than this instead of the whole deposit. */
 const MIN_FILL_ATOMIC = 500_000_000n;
 
+/** Peer only accepts lowercase Revtags, and a phone keyboard likes to capitalise the first letter. */
+export function normalizePeerPayee(platform: string, payee: string): string {
+  return platform === 'revolut' ? payee.toLowerCase() : payee;
+}
+
 export async function peerCashout(opts: {
   /** USDC being deposited on Base. */
   amountAtomicUsdc: bigint;
@@ -29,7 +34,7 @@ export async function peerCashout(opts: {
   const result: any = await cash.cashout(
     {
       amount: opts.amountAtomicUsdc,
-      receive: { platform: opts.platform, currency: opts.currency as any, payee: opts.payee },
+      receive: { platform: opts.platform, currency: opts.currency as any, payee: normalizePeerPayee(opts.platform, opts.payee) },
       // One person fills the whole order.
       intentAmountRange: { min: opts.amountAtomicUsdc > MIN_FILL_ATOMIC ? MIN_FILL_ATOMIC : opts.amountAtomicUsdc, max: opts.amountAtomicUsdc },
     },

@@ -102,6 +102,11 @@ export function cashoutGrossUsdc(payoutUsdc: number, ratePercent = 0): number {
   return Number(cashoutGrossAtomic(BigInt(Math.round(payoutUsdc * 1_000_000)), ratePercent)) / 1_000_000;
 }
 
+/** Peer only accepts lowercase Revtags, and a phone keyboard likes to capitalise the first letter. */
+export function normalizePeerPayee(platform: string, payee: string): string {
+  return platform === "revolut" ? payee.toLowerCase() : payee;
+}
+
 export async function peerCashout(opts: {
   /** USDC being deposited on Base (gross minus Loofta's cut). */
   amountAtomicUsdc: bigint;
@@ -120,7 +125,7 @@ export async function peerCashout(opts: {
   const result = await getPeerCashClient().cashout(
     {
       amount: amountAtomicUsdc,
-      receive: { platform, currency: currency as any, payee },
+      receive: { platform, currency: currency as any, payee: normalizePeerPayee(platform, payee) },
       ...(exactFill ? { intentAmountRange: exactFillRange(amountAtomicUsdc) } : {}),
     },
     { signer },
