@@ -6,7 +6,7 @@
 import { fillerIncentiveSpreadBps } from './offramp-fee';
 
 /** Loofta's Peer referral code: stamps every deposit so Peer's curator routes the integration share to us on fill. */
-const PEER_REFERRAL_CODE = 'LISA10';
+const PEER_REFERRAL_CODE = 'LISABE';
 
 /** Above this, a buyer may take a slice no smaller than this instead of the whole deposit. */
 const MIN_FILL_ATOMIC = 500_000_000n;
