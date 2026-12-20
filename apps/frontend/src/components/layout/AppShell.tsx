@@ -15,6 +15,7 @@ import { useAddEmailToast } from "@/hooks/useAddEmailToast";
 import { AddEmailToast } from "@/components/AddEmailToast";
 import { useTerminalPromoToast } from "@/hooks/useTerminalPromoToast";
 import { TerminalPromoToast } from "@/components/TerminalPromoToast";
+import { ShutdownBanner, ShutdownModal } from "@/components/ShutdownNotice";
 
 function ShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -69,6 +70,8 @@ function ShellContent({ children }: { children: ReactNode }) {
           {showTerminalPromo && <TerminalPromoToast onDismiss={dismissTerminalPromo} />}
         </div>
       )}
+      {!isCheckoutPage && !isRewardsRail && <ShutdownBanner />}
+      {!isCheckoutPage && !isRewardsRail && <ShutdownModal />}
       {showMinimalHeader && <MinimalHeader />}
       <main className={showBottomNav ? "pb-20 md:pb-0" : undefined}>
         {children}
